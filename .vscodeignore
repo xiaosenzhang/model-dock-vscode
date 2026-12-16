@@ -1,0 +1,17 @@
+.deps/**
+node_modules/**
+dist/**
+src/**
+test/**
+docs/**
+scripts/**
+tsconfig.json
+.vscode/**
+media/**
+!media/icon.png
+.gitignore
+*.tgz
+*.vsix
+out/**/*.map
+**/.DS_Store
+*.bak-*

@@ -1,0 +1,104 @@
+{
+  "name": "safe-model-dock-vscode",
+  "displayName": "模型坞",
+  "description": "把 WorkBuddy / WorkBuddy AI / 千问办公 的模型接入 Copilot Chat 模型选择器（扩展内直连）。",
+  "version": "0.4.2",
+  "publisher": "Jason",
+  "author": "Jason",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "categories": ["AI", "Chat"],
+  "keywords": ["copilot", "chat", "model", "dock", "workbuddy", "qwenwork", "千问办公"],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onLanguageModelChatProvider:safe-model-dock",
+    "onCommand:safeModelDock.setup",
+    "onCommand:safeModelDock.refresh",
+    "onCommand:safeModelDock.check",
+    "onCommand:safeModelDock.openSettings",
+    "onCommand:safeModelDock.pickModels",
+    "onCommand:safeModelDock.resetModels",
+    "onCommand:safeModelDock.logout"
+  ],
+  "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "safe-model-dock",
+        "displayName": "模型坞",
+        "managementCommand": "safeModelDock.setup"
+      }
+    ],
+    "commands": [
+      {
+        "command": "safeModelDock.setup",
+        "title": "模型坞：登录…",
+        "category": "模型坞"
+      },
+      {
+        "command": "safeModelDock.refresh",
+        "title": "刷新模型",
+        "category": "模型坞",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "safeModelDock.check",
+        "title": "检查连接与模型",
+        "category": "模型坞"
+      },
+      {
+        "command": "safeModelDock.openSettings",
+        "title": "打开扩展设置",
+        "category": "模型坞"
+      },
+      {
+        "command": "safeModelDock.pickModels",
+        "title": "选择显示的模型…",
+        "category": "模型坞",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "safeModelDock.resetModels",
+        "title": "恢复默认模型显示",
+        "category": "模型坞"
+      },
+      {
+        "command": "safeModelDock.logout",
+        "title": "模型坞：退出登录",
+        "category": "模型坞"
+      }
+    ],
+    "configuration": {
+      "title": "模型坞",
+      "properties": {
+        "safeModelDock.showPaidModels": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "默认显示三组（国际版 WorkBuddy AI、国内版 WorkBuddy、千问办公）目录里的全部模型。关闭后改为精简显示：国际版只显示免费模型，国内版只显示 `deepseek-v4.1-flash`，千问办公只显示 `DeepSeek-V4.1-Flash`。若使用 [选择显示的模型…](command:safeModelDock.pickModels) 勾选了模型，则以勾选结果为准。"
+        },
+        "safeModelDock.enabledModels": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "通常由命令 [选择显示的模型…](command:safeModelDock.pickModels) 维护：会列出全部模型（带复选框），默认勾选当前显示的，勾选后保存。为空时按默认精简规则显示。[恢复默认显示](command:safeModelDock.resetModels)。模型 id 如 `safe_workbuddy-global/deepseek-v4.1-flash`。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p tsconfig.json",
+    "postcompile": "node scripts/copy-assets.mjs",
+    "watch": "tsc -watch -p tsconfig.json",
+    "test": "node --test test/*.test.mjs",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.104.0",
+    "typescript": "^5.9.3",
+    "@vscode/vsce": "^4.1.1"
+  }
+}

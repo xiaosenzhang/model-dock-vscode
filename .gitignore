@@ -1,0 +1,7 @@
+.deps/
+node_modules
+out/
+dist/
+*.vsix
+*.tgz
+.DS_Store
