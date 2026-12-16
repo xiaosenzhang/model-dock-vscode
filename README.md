@@ -27,7 +27,7 @@ npm run package
 
 ### 2. 登录
 
-1. 命令面板运行（`Cmd+Shift+P`） **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公）。
+1. 命令面板（`Cmd+Shift+P`）-> **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公）。
 2. 在通知里点 **「打开浏览器」** 完成平台授权，回来后点 **「我已登录」**，扩展轮询拿到令牌。
 3. 登录成功后状态栏显示 **「模型坞 N」**。
 
@@ -72,14 +72,5 @@ npm run package
 - 凭据只写 `<globalStorage>/workbuddy/`、`<globalStorage>/qwenwork/`（权限 0600），日志不打印令牌。
 - 只使用公开的 `vscode.lm.registerLanguageModelChatProvider` API，不用 VS Code 私有 API。
 - 不提供购买、充值或绕过计费的能力；收费与否则以上游为准。
-
-## 从源码构建
-
-```sh
-npm install
-npm run compile
-npm test
-npm run package
-```
 
 运行时无第三方 npm 依赖。WorkBuddy、千问办公 归各自所有者，本扩展与它们无隶属关系；`src/vendor/` 下的协议处理代码为 MIT 许可的第三方来源。
