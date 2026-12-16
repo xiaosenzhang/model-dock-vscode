@@ -11,17 +11,23 @@
 
 ### 1. 安装
 
-在 VS Code 的扩展视图搜索 **模型坞** 安装，或：
+在 VS Code 的扩展视图搜索 **模型坞** 安装，
+
+或从 GitHub 源码自行编译安装：
 
 ```sh
-code --install-extension Jason001.safe-model-dock-vscode
+git clone https://github.com/xiaosenzhang/model-dock-vscode.git
+cd model-dock-vscode
+npm install
+npm run compile
+npm run package
 ```
 
-离线环境可安装 VSIX：扩展视图右上角 `…` → **从 VSIX 安装…** → 选文件 → 重新加载窗口。
+把生成的 `safe-model-dock-vscode-*.vsix` 装进 VS Code：扩展视图右上角 `…` → **从 VSIX 安装…** → 选文件 → 重新加载窗口。
 
 ### 2. 登录
 
-1. 命令面板运行 **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公）。
+1. 命令面板运行（`Cmd+Shift+P`） **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公）。
 2. 在通知里点 **「打开浏览器」** 完成平台授权，回来后点 **「我已登录」**，扩展轮询拿到令牌。
 3. 登录成功后状态栏显示 **「模型坞 N」**。
 
@@ -34,8 +40,6 @@ code --install-extension Jason001.safe-model-dock-vscode
 | `WB` | WorkBuddy 国内版 | `safe_workbuddy/deepseek-v4.1-flash` |
 | `WBAI` | WorkBuddy AI 国际版 | `safe_workbuddy-global/deepseek-v4.1-flash` |
 | `QW` | 千问办公 | `safe_qwenwork/deepseek-flash` |
-
-免费模型在名字后带 ` · 免费`。
 
 ### 4. 常用命令
 
@@ -54,9 +58,6 @@ code --install-extension Jason001.safe-model-dock-vscode
 ### 5. 显示哪些模型
 
 默认**显示全部模型**（国际版、国内版、千问办公三组目录里的所有模型）。
-
-想精简：关闭设置 `safeModelDock.showPaidModels`，国际版只显示免费模型、国内版只显示 `deepseek-v4.1-flash`、千问办公只显示 `DeepSeek-V4.1-Flash`。
-想自己挑：运行「选择显示的模型…」，结果存进 `safeModelDock.enabledModels`（优先于上面的默认规则）。
 
 ## 常见问题
 
