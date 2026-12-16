@@ -11,11 +11,13 @@
 
 ### 1. 安装
 
+在 VS Code 的扩展视图搜索 **模型坞** 安装，或：
+
 ```sh
-code --install-extension /absolute/path/to/safe-model-dock-vscode-0.4.2.vsix --force
+code --install-extension Jason001.safe-model-dock-vscode
 ```
 
-或：扩展视图右上角 `…` → **从 VSIX 安装…** → 选文件 → 重新加载窗口。
+离线环境可安装 VSIX：扩展视图右上角 `…` → **从 VSIX 安装…** → 选文件 → 重新加载窗口。
 
 ### 2. 登录
 

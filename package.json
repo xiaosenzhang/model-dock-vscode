@@ -3,10 +3,22 @@
   "displayName": "模型坞",
   "description": "把 WorkBuddy / WorkBuddy AI / 千问办公 的模型接入 Copilot Chat 模型选择器（扩展内直连）。",
   "version": "0.4.2",
-  "publisher": "Jason",
+  "publisher": "Jason001",
   "author": "Jason",
   "license": "MIT",
   "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaosenzhang/model-dock-vscode.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xiaosenzhang/model-dock-vscode/issues"
+  },
+  "homepage": "https://github.com/xiaosenzhang/model-dock-vscode#readme",
+  "galleryBanner": {
+    "color": "#263AD6",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.104.0"
   },

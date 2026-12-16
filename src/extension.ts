@@ -445,7 +445,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       out.appendLine(`  ${qwenLane.displayName}: ${qwenLane.isSignedIn() ? '已登录' : '未登录'}，目录 ${qwenLane.catalog().length} 个，来源 ${qwenLane.catalogState.source}`);
       void vscode.window.showInformationMessage(`模型坞连接正常：${allModels().length} 个模型可用。`);
     }),
-        vscode.commands.registerCommand('safeModelDock.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:Jason.safe-model-dock-vscode')),
+        vscode.commands.registerCommand('safeModelDock.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:Jason001.safe-model-dock-vscode')),
     vscode.commands.registerCommand('safeModelDock.pickModels', async () => {
       const candidates = allCandidateModels();
       if (candidates.length === 0) {
