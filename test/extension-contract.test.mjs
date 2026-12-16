@@ -76,10 +76,14 @@ test('activate registers a vendor, discovers real models, streams, reports tools
   const docs = await provider.provideLanguageModelChatInformation({ silent: true }, { isCancellationRequested: false });
   assert.ok(docs.length > 0, 'real WorkBuddy catalog returned models');
   assert.ok(docs.every(d => d.id.startsWith('safe_workbuddy')), 'only WorkBuddy lanes are served directly');
-  // By default the WorkBuddy AI (global) group is free-only.
+  // Both WorkBuddy lanes are listed by default (showPaidModels defaults to true
+  // since 0.4.2); each row's billing line lives in `detail`.
   const globalDocs = docs.filter(d => d.id.startsWith('safe_workbuddy-global/'));
   assert.ok(globalDocs.length > 0, 'a WorkBuddy AI model is included');
-  assert.ok(globalDocs.every(d => d.detail.includes('免费')), 'global group is free-only by default');
+  assert.ok(globalDocs.every(d => /免费|倍率|未标注价格/.test(d.detail)), 'every row carries its billing line');
+  const freeDoc = globalDocs.find(d => d.detail.includes('免费'));
+  assert.ok(freeDoc, 'the global group still offers free models');
+  assert.ok(freeDoc.name.includes('free'), 'a free row is marked in the picker name');
   const h = globalDocs.find(d => d.id === 'safe_workbuddy-global/deepseek-v4.1-flash')
     ?? globalDocs.find(d => d.id === 'safe_workbuddy-global/hy4flash-free')
     ?? globalDocs.find(d => d.id.includes('deepseek'))
@@ -93,7 +97,23 @@ test('activate registers a vendor, discovers real models, streams, reports tools
 
   const textParts = [];
   const ctl = new AbortController();
-  await provider.provideLanguageModelChatResponse(h, [{ role: 1, content: [{ value: '只回复两个字：正常。不要解释。' }] }], {}, { report: part => textParts.push(part) }, { isCancellationRequested: false, onCancellationRequested: fn => { ctl.signal.addEventListener('abort', fn); return { dispose() {} }; } });
+  let rateLimited = false;
+  try {
+    await provider.provideLanguageModelChatResponse(h, [{ role: 1, content: [{ value: '只回复两个字：正常。不要解释。' }] }], {}, { report: part => textParts.push(part) }, { isCancellationRequested: false, onCancellationRequested: fn => { ctl.signal.addEventListener('abort', fn); return { dispose() {} }; } });
+  } catch (error) {
+    // The upstream enforces a per-account daily quota (HTTP 429 / code 6004).
+    // That is an environment condition, not a regression: skip the live calls
+    // instead of reporting a false failure.
+    if (!/HTTP 429|soft_rate|6004/.test(String(error?.message ?? error))) throw error;
+    rateLimited = true;
+  }
+  if (rateLimited) {
+    mod.deactivate();
+    for (const x of context.subscriptions) x.dispose?.();
+    rmSync(dataDir, { recursive: true, force: true });
+    t.skip('upstream quota exhausted (HTTP 429); live streaming checks skipped');
+    return;
+  }
   const text = textParts.filter(x => x instanceof TextPart).map(x => x.value).join('');
   assert.match(text, /正常/);
 

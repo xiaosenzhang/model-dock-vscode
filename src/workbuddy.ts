@@ -185,14 +185,17 @@ export const LANE_SHORT_LABELS: Readonly<Record<string, string>> = {
 };
 
 /**
- * `Deepseek-V4.1-Flash`: the model name shown in the VS Code picker.
+ * `Deepseek-V4.1-Flash · x0.03`: the model name shown in the VS Code picker.
  *
- * The lane tag (`WB` / `WBAI`) is deliberately NOT in the display name — the
- * picker row is tight on horizontal space. It lives in `tooltip` instead
- * (see `toRegisteredWorkbuddyModel`), which also carries the billing line.
+ * The consumption multiplier (`billing.credits`, e.g. `x0.03` / `x6.67`) is
+ * appended so the picker tells cheap models from expensive ones at a glance;
+ * a zero multiplier reads `free`. The lane tag (`WB` / `WBAI`) is deliberately
+ * NOT in the display name — the picker row is tight on horizontal space, so it
+ * lives in `tooltip` instead (see `toRegisteredWorkbuddyModel`).
  */
-export function laneDisplayName(modelName: string, free = false): string {
-  return `${modelName}${free ? ' · free' : ''}`;
+export function laneDisplayName(modelName: string, free = false, rate?: string): string {
+  if (free) return `${modelName} · free`;
+  return rate ? `${modelName} · ${rate}` : modelName;
 }
 
 /**
@@ -273,7 +276,7 @@ export function toRegisteredWorkbuddyModel(
   const free = row.billing?.free === true;
   const rate = typeof row.billing?.credits === 'string' && row.billing.credits ? row.billing.credits : undefined;
   const modelName = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : row.id;
-  const displayName = laneDisplayName(modelName, free);
+  const displayName = laneDisplayName(modelName, free, rate);
   const capabilities = { imageInput: row.supportsImages !== false, toolCalling: true };
   const id = `${lane.id}/${row.id}`;
   const effortSchema = buildReasoningEffortSchema(row.reasoning);

@@ -371,9 +371,12 @@ export function toRegisteredQwenworkModel(
   const rateText = rate !== undefined ? (formatRate(rate) || '未标注价格') : '未标注价格';
   const free = rate === 0;
   const modelName = row.shortName || publicId;
-  // The lane tag (`QW`) lives in `tooltip`/`detail`, not in the display name:
-  // the picker row is tight on horizontal space. Free status stays inline.
-  const displayName = `${modelName}${free ? ' · free' : ''}`;
+  // The consumption multiplier goes in the picker name (`标准 · x0.10`, free
+  // reads `· free`) so cheap and expensive models are distinguishable at a
+  // glance. The lane tag (`QW`) lives in `tooltip`/`detail` instead: the picker
+  // row is tight on horizontal space.
+  const rateSuffix = rate === undefined ? '' : ` · ${free ? 'free' : rateText}`;
+  const displayName = `${modelName}${rateSuffix}`;
   const capabilities = { imageInput: row.supportsImages === true, toolCalling: true };
   const id = `${lane.id}/${publicId}`;
   const effortSchema = buildQwenworkEffortSchema(row);
