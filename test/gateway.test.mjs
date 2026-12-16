@@ -127,6 +127,12 @@ test('requests retain tool schemas, required mode and model id', () => {
   assert.equal(toOpenAiRequest(model, [], {}).stream_options.include_usage, true);
 });
 
+test('modelConfiguration.reasoningEffort becomes reasoning_effort on the wire', () => {
+  const req = toOpenAiRequest(model, [{ role: 1, content: 'hello' }], { modelConfiguration: { reasoningEffort: 'high' } }, 1);
+  assert.equal(req.reasoning_effort, 'high');
+  assert.equal('reasoning_effort' in toOpenAiRequest(model, [], {}, 1), false);
+});
+
 test('image data URLs round-trip, reject non-image/empty, and unsupported models refuse image input', () => {
   assert.equal(imageDataUrl(new Uint8Array([1, 2, 3]), 'image/png'), 'data:image/png;base64,AQID');
   assert.equal(imageDataUrl(new Uint8Array([1]), 'text/html'), null);

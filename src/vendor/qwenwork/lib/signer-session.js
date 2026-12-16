@@ -372,6 +372,7 @@ function collectResult(result) {
  * @param {object} [params.customModel]  仅 BYOK 场景传入（§3.7）
  * @param {number} [params.maxInputTokens]  默认 1000000
  * @param {number} [params.maxOutputTokens] 默认 32000
+ * @param {string} [params.reasoningEffort] 可选推理强度（`parameters.reasoning_effort`）
  * @returns {string}
  */
 export function buildInferBody(params) {
@@ -488,7 +489,16 @@ export function buildInferBody(params) {
     // 【确定】确定最小形态是 `{ max_tokens }`：无 generation 配置时 `hoi()` 返回 {}，
     // 随后注入 `p5(maxOutputTokens)`（非法/缺失时兜底 32000）。
     // 显式给出输出上限：不设时模型可能无限生成，长输入下会出现长时间不返回。
-    parameters: { max_tokens: maxOutput },
+    // 推理强度走 `parameters.reasoning_effort`（2026-12-16 实测）：
+    // 同一题目下 `none` 几乎不思考、`low/high/max` 的 reasoning_tokens 递增。
+    // 调用方负责把选择器的 level 翻译成 effort（见 models.js 的
+    // resolveReasoningEffort），这里只负责透传。
+    parameters: {
+      max_tokens: maxOutput,
+      ...(typeof params.reasoningEffort === 'string' && params.reasoningEffort !== ''
+        ? { reasoning_effort: params.reasoningEffort }
+        : {}),
+    },
     // ── §3.13 business（**503 根因字段**）─────────────────────────────
     // SDK 的写法是条件展开 `...void 0!==m?{business:m}:{}`，但服务端要求它存在
     // 且含 `product`：缺失即 503（§1.1b.1 实测）。

@@ -42,7 +42,7 @@
 
 import { DEFAULT_BASE_URL } from './auth.js';
 import { buildHeaders } from './rest.js';
-import { DISPLAY_NAME_IDS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, VISION_MODEL_IDS, resolveDisplayIds } from './models.js';
+import { DISPLAY_NAME_IDS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, VISION_MODEL_IDS, normalizeThinkingPolicy, resolveDisplayIds } from './models.js';
 
 /** 模型目录端点（与桌面版 `DesktopChatModesV2CatalogProvider` 同一个）。 */
 export const CHAT_MODES_PATH = '/api/desktop/chat-modes';
@@ -140,6 +140,7 @@ export function normalizeMode(mode) {
   const promotion = promotionOf(mode);
   const badges = badgeLabels(mode);
   if (promotion !== undefined && !badges.includes(promotion.label)) badges.push(promotion.label);
+  const thinkingPolicy = normalizeThinkingPolicy(mode?.thinking_policy);
 
   return {
     id: key,
@@ -155,6 +156,7 @@ export function normalizeMode(mode) {
     // FORCED: every model accepts image input.
     supportsImages: true,
     isReasoning: mode?.is_reasoning !== false,
+    ...(thinkingPolicy === undefined ? {} : { thinkingPolicy }),
     contextWindow,
     maxTokens: MAX_OUTPUT_TOKENS,
     ...(mode?.is_default === true ? { isDefault: true } : {}),

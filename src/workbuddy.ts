@@ -119,7 +119,7 @@ export function createWorkbuddyLanes(
       client,
       catalog,
       logger: { warn: (...a: unknown[]) => log(`[warn] ${a.map(String).join(' ')}`), error: (...a: unknown[]) => log(`[error] ${a.map(String).join(' ')}`) },
-      prepareBody: (raw: string) => (variant.region === 'global' ? prepareInternationalChatBody(raw) : prepareChatBody(raw)),
+      prepareBody: (raw: string, options?: { defaultEffort?: string; modelId?: string }) => (variant.region === 'global' ? prepareInternationalChatBody(raw, options) : prepareChatBody(raw, options)),
       defaultEffortFor: (id: string) => catalog.current().find(m => m.id === id)?.reasoning?.defaultEffort,
     });
 
@@ -184,11 +184,72 @@ export const LANE_SHORT_LABELS: Readonly<Record<string, string>> = {
   'safe_workbuddy-global': 'WBAI',
 };
 
-/** `WBAI · Deepseek-V4.1-Flash`: a model name prefixed with its lane tag. */
-export function laneDisplayName(lane: Pick<WorkbuddyLane, 'id'>, modelName: string, free = false): string {
-  const tag = LANE_SHORT_LABELS[lane.id];
-  const prefix = tag ? `${tag} · ` : '';
-  return `${prefix}${modelName}${free ? ' · 免费' : ''}`;
+/**
+ * `Deepseek-V4.1-Flash`: the model name shown in the VS Code picker.
+ *
+ * The lane tag (`WB` / `WBAI`) is deliberately NOT in the display name — the
+ * picker row is tight on horizontal space. It lives in `tooltip` instead
+ * (see `toRegisteredWorkbuddyModel`), which also carries the billing line.
+ */
+export function laneDisplayName(modelName: string, free = false): string {
+  return `${modelName}${free ? ' · free' : ''}`;
+}
+
+/**
+ * One entry per reasoning effort spelling the WorkBuddy upstreams accept.
+ */
+const EFFORT_LABELS: Readonly<Record<string, string>> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+};
+
+/**
+ * The effort ladder a singular declaration implies.
+ * Mirrors `SINGULAR_EFFORT_LADDER` in vendored upstream.js: a row that carries
+ * a single nominal `defaultEffort` honours the whole ladder, so the picker
+ * stays available instead of collapsing to one option.
+ */
+const SINGULAR_EFFORT_LADDER = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * Build the VS Code model-picker "Effort Level" schema for a WorkBuddy row.
+ *
+ * VS Code renders the picker from `configurationSchema.properties.<key>` only
+ * when `group === 'navigation'` and `enum` has at least two entries; the user's
+ * choice arrives back as `options.modelConfiguration.reasoningEffort`. Rows
+ * with a single effort (e.g. `hy4flash` only accepts `high`) or no reasoning
+ * support (e.g. `auto`) get no control.
+ */
+export function buildReasoningEffortSchema(
+  reasoning: WorkbuddyCatalogModel['reasoning'],
+): import('./gateway.js').ModelConfigurationSchema | undefined {
+  if (!reasoning || reasoning.supports !== true) return undefined;
+  const declared = Array.isArray(reasoning.supportedEfforts)
+    ? [...new Set(reasoning.supportedEfforts.filter((v): v is string => typeof v === 'string' && v in EFFORT_LABELS))]
+    : [];
+  const efforts = declared.length === 0
+    && typeof reasoning.defaultEffort === 'string'
+    && reasoning.defaultEffort in EFFORT_LABELS
+      ? [...SINGULAR_EFFORT_LADDER]
+      : declared;
+  if (efforts.length < 2) return undefined;
+  const defaultEffort = typeof reasoning.defaultEffort === 'string' && efforts.includes(reasoning.defaultEffort)
+    ? reasoning.defaultEffort
+    : undefined;
+  return {
+    properties: {
+      reasoningEffort: {
+        type: 'string',
+        group: 'navigation',
+        enum: efforts,
+        enumItemLabels: efforts.map(e => EFFORT_LABELS[e] ?? e),
+        ...(defaultEffort === undefined ? {} : { default: defaultEffort }),
+      },
+    },
+  };
 }
 
 /**
@@ -212,9 +273,10 @@ export function toRegisteredWorkbuddyModel(
   const free = row.billing?.free === true;
   const rate = typeof row.billing?.credits === 'string' && row.billing.credits ? row.billing.credits : undefined;
   const modelName = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : row.id;
-  const displayName = laneDisplayName(lane, modelName, free);
+  const displayName = laneDisplayName(modelName, free);
   const capabilities = { imageInput: row.supportsImages !== false, toolCalling: true };
   const id = `${lane.id}/${row.id}`;
+  const effortSchema = buildReasoningEffortSchema(row.reasoning);
   const dock: import('./gateway.js').DockModel = {
     id, provider: lane.id, name: modelName, free, ...(rate ? { rate } : {}),
     contextWindow, maxInputTokens, maxOutputTokens, capabilities,
@@ -225,10 +287,11 @@ export function toRegisteredWorkbuddyModel(
     family: lane.id,
     version: '1',
     detail: `${lane.displayName} · ${free ? '免费' : rate ? `倍率 ${rate}` : '未标注价格'}`,
-    tooltip: `${displayName}\n${lane.displayName} · ${free ? '免费' : rate ? `倍率 ${rate}` : '未标注价格'}\n上下文 ${Math.round(contextWindow / 1000)}K token。由 WorkBuddy 直连（本扩展内）提供。`,
+    tooltip: `${LANE_SHORT_LABELS[lane.id] ?? lane.id} · ${lane.displayName}\n${displayName}\n${lane.displayName} · ${free ? '免费' : rate ? `倍率 ${rate}` : '未标注价格'}\n上下文 ${Math.round(contextWindow / 1000)}K token。由 WorkBuddy 直连（本扩展内）提供。`,
     maxInputTokens,
     maxOutputTokens,
     capabilities: { imageInput: capabilities.imageInput, toolCalling: capabilities.toolCalling },
+    ...(effortSchema === undefined ? {} : { configurationSchema: effortSchema }),
   };
   return { info, dock };
 }

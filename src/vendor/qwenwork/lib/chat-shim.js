@@ -36,7 +36,7 @@ import {
 } from './sse.js';
 import { buildInferBody, createSignerSession, MAX_OUTPUT_TOKENS } from './signer-session.js';
 import { resolveGatewayEndpoint, relaxTlsForVpc } from './endpoint.js';
-import { FALLBACK_QWENWORK_MODELS, normalizeModelKey } from './models.js';
+import { FALLBACK_QWENWORK_MODELS, normalizeModelKey, resolveReasoningEffort } from './models.js';
 import { recordSample } from './perf.js';
 import { trace as appendTrace } from './trace.js';
 
@@ -753,7 +753,17 @@ export function createChatShimHandler(deps) {
       // tools 必须一并透传：否则模型收不到工具 schema，会编造自由文本格式。
       // 1.2.0 的 model_config 需要 is_vl / is_reasoning（规格 §3.6），取值来自
       // 当前生效的实时目录（拉不到时是静态回退表）。
-      const capabilities = resolveModelCapabilities(modelKey, currentModels());
+      const models = currentModels();
+      const capabilities = resolveModelCapabilities(modelKey, models);
+      // 推理强度：调用方（本扩展）把 VS Code 选择器的 level 放在 OpenAI 请求的
+      // `reasoning_effort` 里。这里按模型的 thinking_policy 把 level 翻译成上游
+      // 的 effort 拼写（如 auto → high）；没有 policy 的模型若本身就是 effort
+      // 拼写则原样透传。最终写入 `parameters.reasoning_effort`（见 buildInferBody）。
+      const modelInfo = models.find((m) => m.id === modelKey);
+      const reasoningEffort = resolveReasoningEffort(
+        modelInfo?.thinkingPolicy,
+        typeof body?.reasoning_effort === 'string' ? body.reasoning_effort : undefined,
+      );
       // 尊重调用方的输出上限：此前完全丢弃 max_tokens，永远按 32000 发送。
       // 思考与正文共享该预算，因此这个值同时是「最长思考 + 回答」的硬顶。
       const requestedMax = Number(body?.max_completion_tokens ?? body?.max_tokens);
@@ -768,6 +778,7 @@ export function createChatShimHandler(deps) {
         isVl: capabilities.isVl,
         isReasoning: capabilities.isReasoning,
         ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+        ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
         // 图片经 chat_context.imageUrls 送上游。
         // ⚠️ t7 实测：该字段**无实际作用**，真正生效的通道是 messages[].content[]
         // 里的 {type:"image_url",image_url:{url}}（由 toMultimodalContent 产出）。

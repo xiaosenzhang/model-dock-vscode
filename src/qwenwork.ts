@@ -29,6 +29,12 @@ const QWENWORK_REDIRECT_URI = 'qwenwork-cn://';
 /** Account context (user / plan / quota) the app reads after login. */
 const ACCOUNT_CONTEXT_PATH = '/api/v1/adapter/user/account-context?include=user,plan,quota,page,data_sharing';
 
+export type QwenworkThinkingPolicy = {
+  /** Level → upstream `parameters.reasoning_effort` spelling (e.g. auto → high). */
+  levels: Record<string, string>;
+  defaultLevel: string;
+};
+
 export type QwenworkModel = {
   id: string;
   displayNameId?: string;
@@ -36,6 +42,8 @@ export type QwenworkModel = {
   billingRate?: number;
   supportsImages?: boolean;
   isReasoning?: boolean;
+  /** Normalized upstream thinking_policy (only on rows that declare one). */
+  thinkingPolicy?: QwenworkThinkingPolicy;
   contextWindow: number;
   maxTokens: number;
   badges?: string[];
@@ -279,6 +287,67 @@ export function createQwenworkLane(dataDir: string, log: (line: string) => void 
 /** Short lane tag shown in front of a model name (same convention as WB/WBAI). */
 export const QWENWORK_SHORT_LABEL = 'QW';
 
+/** Picker labels for the thinking levels upstream declares in `thinking_policy`. */
+const QWEN_EFFORT_LABELS: Readonly<Record<string, string>> = {
+  low: 'Low',
+  auto: 'Auto',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+};
+
+/** Ladder offered for reasoning models that ship no `thinking_policy` (e.g. `flash`). */
+const DEFAULT_QWEN_EFFORT_LADDER = ['low', 'medium', 'high', 'max'];
+
+/**
+ * Build the VS Code "Effort Level" schema for a 千问办公 row.
+ *
+ * The upstream catalog's `thinking_policy` maps its own level names
+ * (`low` / `auto` / `high`) to a concrete `reasoning_effort` (e.g. auto → high).
+ * That level set is what the desktop app offers, so it is what the picker
+ * exposes; `chat-shim` translates the chosen level through the same policy
+ * before writing `parameters.reasoning_effort`.
+ *
+ * Rows without a policy still get the control: the upstream accepts
+ * `parameters.reasoning_effort` on every reasoning model regardless of whether
+ * the catalog publishes a policy (measured 2026-12-16 on `flash`: none ≈ 0
+ * thinking tokens, low < high < max). Those rows have no declared default
+ * level, so the schema omits `default` and VS Code shows "Model default"
+ * (nothing is sent until the user picks a level).
+ */
+export function buildQwenworkEffortSchema(
+  row: Pick<QwenworkModel, 'thinkingPolicy' | 'isReasoning'>,
+): import('./gateway.js').ModelConfigurationSchema | undefined {
+  const policy = row.thinkingPolicy;
+  let levels: string[];
+  let defaultLevel: string | undefined;
+  if (policy && typeof policy === 'object' && policy.levels && typeof policy.levels === 'object') {
+    levels = Object.keys(policy.levels).filter(
+      (level) => typeof level === 'string' && level !== '' && typeof policy.levels[level] === 'string' && policy.levels[level] !== '',
+    );
+    defaultLevel = typeof policy.defaultLevel === 'string' && levels.includes(policy.defaultLevel)
+      ? policy.defaultLevel
+      : undefined;
+  } else if (row.isReasoning !== false) {
+    levels = [...DEFAULT_QWEN_EFFORT_LADDER];
+  } else {
+    return undefined;
+  }
+  if (levels.length < 2) return undefined;
+  return {
+    properties: {
+      reasoningEffort: {
+        type: 'string',
+        group: 'navigation',
+        enum: levels,
+        enumItemLabels: levels.map((level) => QWEN_EFFORT_LABELS[level] ?? level),
+        ...(defaultLevel === undefined ? {} : { default: defaultLevel }),
+      },
+    },
+  };
+}
+
 /**
  * Convert one 千问办公 catalog row into the VS Code model metadata
  * (`VsModel` + the `DockModel` the OpenAI request builder needs).
@@ -302,9 +371,12 @@ export function toRegisteredQwenworkModel(
   const rateText = rate !== undefined ? (formatRate(rate) || '未标注价格') : '未标注价格';
   const free = rate === 0;
   const modelName = row.shortName || publicId;
-  const displayName = `${QWENWORK_SHORT_LABEL} · ${modelName}${free ? ' · 免费' : ''}`;
+  // The lane tag (`QW`) lives in `tooltip`/`detail`, not in the display name:
+  // the picker row is tight on horizontal space. Free status stays inline.
+  const displayName = `${modelName}${free ? ' · free' : ''}`;
   const capabilities = { imageInput: row.supportsImages === true, toolCalling: true };
   const id = `${lane.id}/${publicId}`;
+  const effortSchema = buildQwenworkEffortSchema(row);
   const dock: import('./gateway.js').DockModel = {
     id, provider: lane.id, name: modelName, free, ...(rateText ? { rate: rateText } : {}),
     contextWindow, maxInputTokens, maxOutputTokens, capabilities,
@@ -315,10 +387,11 @@ export function toRegisteredQwenworkModel(
     family: lane.id,
     version: '1',
     detail: `${lane.displayName} · ${rateText}`,
-    tooltip: `${displayName}\n${lane.displayName} · ${rateText}\n上下文 ${Math.round(contextWindow / 1000)}K token。由千问办公直连（本扩展内）提供。`,
+    tooltip: `${QWENWORK_SHORT_LABEL} · ${lane.displayName}\n${displayName}\n${lane.displayName} · ${rateText}\n上下文 ${Math.round(contextWindow / 1000)}K token。由千问办公直连（本扩展内）提供。`,
     maxInputTokens,
     maxOutputTokens,
     capabilities: { imageInput: capabilities.imageInput, toolCalling: capabilities.toolCalling },
+    ...(effortSchema === undefined ? {} : { configurationSchema: effortSchema }),
   };
   return { info, dock };
 }

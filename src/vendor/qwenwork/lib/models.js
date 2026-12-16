@@ -101,6 +101,78 @@ export function resolveDisplayIds(models) {
 export const VISION_MODEL_IDS = Object.freeze(['flash', 'frontier-1', 'qwen3.8-max-preview']);
 
 /**
+ * 上游 `thinking_policy` 的归一化形状：`level → effort`。
+ *
+ * 实时 `/api/desktop/chat-modes` 里部分模型带：
+ *
+ *   "thinking_policy": {
+ *     "default_level": "auto",
+ *     "levels": { "auto": { "effort": "medium" }, "high": { "effort": "xhigh" }, "low": { "effort": "low" } }
+ *   }
+ *
+ * 桌面端选择器的「低 / 自动 / 高」就是这张映射表，最终发给上游的是
+ * `parameters.reasoning_effort = effort`（2026-12-16 实测：`low/high/max`
+ * 会显著改变 `reasoning_tokens`，`none` 几乎没有思考）。
+ *
+ * 归一化后 `levels` 是 `{ level: effort }`，顺序按常用档位
+ *（low → auto → high，其余按上游顺序追加）。
+ *
+ * @param {any} policy
+ * @returns {{ defaultLevel: string, levels: Record<string, string> } | undefined}
+ */
+export function normalizeThinkingPolicy(policy) {
+  if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) return undefined;
+  const rawLevels = policy.levels;
+  if (rawLevels === null || typeof rawLevels !== 'object' || Array.isArray(rawLevels)) return undefined;
+  const pairs = [];
+  for (const [level, detail] of Object.entries(rawLevels)) {
+    if (typeof level !== 'string' || level === '') continue;
+    const effort = typeof detail === 'string'
+      ? detail
+      : (detail !== null && typeof detail === 'object' && typeof detail.effort === 'string' ? detail.effort : undefined);
+    if (effort === undefined || effort === '') continue;
+    pairs.push([level, effort]);
+  }
+  if (pairs.length < 2) return undefined;
+  const preferred = ['low', 'auto', 'high'];
+  const ordered = [
+    ...preferred.map(level => pairs.find(([l]) => l === level)).filter(Boolean),
+    ...pairs.filter(([l]) => !preferred.includes(l)),
+  ];
+  const levels = Object.fromEntries(ordered);
+  const declaredDefault = typeof policy.default_level === 'string' ? policy.default_level : undefined;
+  const defaultLevel = declaredDefault !== undefined && declaredDefault in levels
+    ? declaredDefault
+    : ordered[0][0];
+  return { defaultLevel, levels };
+}
+
+/** 已知的推理强度拼写（上游 `parameters.reasoning_effort` 接受的值）。 */
+const REASONING_EFFORT_SPELLINGS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
+/**
+ * 把选择器里的 level（`auto` / `low` / `high`）翻译成上游的 `reasoning_effort`。
+ *
+ * - 命中 `thinking_policy.levels` → 用该档位声明的 effort；
+ * - 本身就是 effort 拼写（`low` / `high` / `max`…）→ 原样透传（没有 policy
+ *   的模型，例如 `flash`，实测同样认这个字段）；
+ * - 其它值 → `undefined`（不发送，交给上游默认）。
+ *
+ * @param {{ levels?: Record<string, string> } | undefined} policy 归一化后的策略
+ * @param {unknown} value
+ * @returns {string | undefined}
+ */
+export function resolveReasoningEffort(policy, value) {
+  if (typeof value !== 'string') return undefined;
+  const level = value.trim();
+  if (level === '') return undefined;
+  const mapped = policy?.levels?.[level];
+  if (typeof mapped === 'string' && mapped !== '') return mapped;
+  if (REASONING_EFFORT_SPELLINGS.has(level)) return level;
+  return undefined;
+}
+
+/**
  * 上下文窗口与输出上限。
  *
  * ⚠️ **`MAX_INPUT_TOKENS` 必须与发给上游的 `model_config.max_input_tokens` 一致**

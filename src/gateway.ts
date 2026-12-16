@@ -14,6 +14,15 @@ const MAX_TSV = 32 * 1024 * 1024;
 
 export type GatewayConfig = { url: string; key: string; profile: string | null; source: 'profile' | 'manual' };
 export type ProviderCapabilities = { imageInput: boolean; toolCalling: boolean };
+export type ModelConfigurationProperty = {
+  type: string;
+  group?: string;
+  enum?: readonly unknown[];
+  enumItemLabels?: string[];
+  enumDescriptions?: string[];
+  default?: unknown;
+};
+export type ModelConfigurationSchema = { properties: Record<string, ModelConfigurationProperty> };
 export type DockModel = {
   id: string;
   provider: string;
@@ -35,6 +44,7 @@ export type VsModel = {
   maxInputTokens: number;
   maxOutputTokens: number;
   capabilities: { imageInput?: boolean; toolCalling?: boolean | number };
+  configurationSchema?: ModelConfigurationSchema;
 };
 export type RegisteredModel = { info: VsModel; dock: DockModel };
 
@@ -283,6 +293,14 @@ export function toOpenAiRequest(model: DockModel, messages: readonly any[], opti
   }
   if (options?.modelOptions?.max_tokens && Number.isFinite(options.modelOptions.max_tokens) && options.modelOptions.max_tokens > 0) {
     body.max_tokens = Math.min(Math.floor(options.modelOptions.max_tokens), model.maxOutputTokens);
+  }
+  // The model picker's "Effort Level" selection arrives as modelConfiguration.
+  // Only the WorkBuddy lanes declare this schema; the shim's prepareBody hook
+  // rewrites "default"/"off" into the model's declared default and forwards
+  // the concrete level as `reasoning_effort`.
+  const effort = options?.modelConfiguration?.reasoningEffort;
+  if (typeof effort === 'string' && effort.trim() !== '') {
+    body.reasoning_effort = effort.trim();
   }
   return body;
 }
