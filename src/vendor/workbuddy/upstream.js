@@ -328,41 +328,26 @@ export const TEXT_ONLY_MODEL_IDS = new Set([
 ])
 
 /**
- * The default context window a model's own product document declares, for ids
- * whose CN document reports only the maximum.
+ * How wide a model's context window is declared to VS Code.
  *
- * The two deployments describe capacity differently: the international
- * `/v3/config` product document carries a `contextWindow` object with the
- * *default* length the official client requests at (`deepseek-v4.1-flash`:
- * 300000 default, 1000000 maximum), while the CN CLI document carries only
- * `maxInputTokens` — and for the deepseek row that is the *maximum* (1000000),
- * not what a real request can span. A harness told "1M" packs five days of
- * un-compacted history into one send; measured 2026-10-25, requests past
- * roughly the official default hang the connection outright or are refused
- * (400 / code 11115) before a byte of model output, and the harness's
- * compaction engine — threshold at 0.8 of the *declared* window — never fires
- * because the declared window is 3-5x the deliverable size.
+ * The two deployments describe capacity differently:
+ *   - international `/v3/config` carries `contextWindow` with both a
+ *     `defaultLength` (what the desktop app requests at — Hy4 flash: 300000)
+ *     and `supportedLengths` (the ladder the model accepts — up to 960000);
+ *   - the CN CLI document carries only `maxInputTokens`, which is already the
+ *     maximum.
  *
- * Values are the international document's `defaultContextWindow` per id
- * (measured 2026-10-25). Ids absent here keep `maxInputTokens`, which for them
- * equals the declared default (`hy3` reads 192000 on both deployments). The
- * international branch does not consult this table: its rows carry the default
- * on the row itself.
+ * We always declare the **largest** length: VS Code sizes its context-window
+ * ring, its "compact now" threshold and its overflow detection from whatever
+ * the provider declares, so declaring the desktop app's smaller default makes
+ * the extension report a window three times narrower than the model's real
+ * capacity (user-visible as "最大上下文 300K" on a 960K model).
+ *
+ * Safety net: a *measured* ceiling still wins — see `MEASURED_CONTEXT_WINDOWS`
+ * in catalog.js, where `hy3` and `minimax-m3.1-flash` were measured refusing
+ * prompts past 100000 despite advertising 192000 / 300000. The catalog clamps
+ * to the measured value and never expands past it.
  */
-const DEFAULT_CONTEXT_WINDOWS = new Map([
-  ['deepseek-v4.1-flash', 300000],
-  ['deepseek-v4.1-flash-sg', 300000],
-  ['gemini-3.8-flash', 300000],
-  ['glm-5.3-flash', 300000],
-  ['grok-4.7', 200000],
-  ['gpt-6-astra', 400000],
-  ['gpt-6.1-sol', 272000],
-  ['hy4-preview', 200000],
-  ['kimi-k3.1-pro', 300000],
-  ['kimi-k3.1-pro-highspeed', 300000],
-  ['minimax-m3.1-flash', 300000],
-  ['step-5-preview', 300000],
-])
 
 /**
  * The upstream's business code, read out of a `{code,msg,data}` envelope.
@@ -1413,21 +1398,27 @@ export function parseModelCatalog(data, international = false) {
     const declaredWindow = isObject(model['contextWindow']) && positive(model['contextWindow']['defaultLength'])
       ? model['contextWindow']['defaultLength']
       : undefined
+    const supportedWindows = isObject(model['contextWindow']) && Array.isArray(model['contextWindow']['supportedLengths'])
+      ? model['contextWindow']['supportedLengths'].filter(positive)
+      : []
+    // Always advertise the largest window the upstream lists. The product
+    // documents also carry a smaller *default* (Hy4 flash: 300K default vs
+    // 960K supported; DeepSeek: 300K vs 1M), which is only what the desktop
+    // app requests. VS Code sizes its context ring and compaction threshold
+    // from the declared window, so the declared value is the maximum — a
+    // measured lower ceiling still wins in `WorkBuddyCatalog.all()`.
+    const widest = supportedWindows.length > 0
+      ? Math.max(...supportedWindows)
+      : Math.max(input, declaredWindow ?? 0)
     byId.set(id, {
       id,
       name: typeof model['name'] === 'string' && model['name'] !== '' ? model['name'] : id,
-      contextWindow: international && declaredWindow !== undefined
-        ? declaredWindow
-        // A CN row reports only the maximum; where the product document names a
-        // smaller default, that default is what a deliverable request spans.
-        : Math.min(input, DEFAULT_CONTEXT_WINDOWS.get(id) ?? input),
+      contextWindow: widest,
       ...(international
         ? {
             ...declaredWindow === undefined ? {} : { defaultContextWindow: declaredWindow },
             maxInputTokens: input,
-            supportedContextWindows: isObject(model['contextWindow']) && Array.isArray(model['contextWindow']['supportedLengths'])
-              ? model['contextWindow']['supportedLengths'].filter(positive)
-              : [],
+            supportedContextWindows: supportedWindows,
             promotions: parsePromotions(data['modelPromotions'], id),
           }
         : {}),

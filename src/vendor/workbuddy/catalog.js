@@ -141,7 +141,15 @@ export class WorkBuddyCatalog {
     this.fetchedAtMs = undefined
     this.lastError = undefined
     this.visible = true
-    this.useMaximumContextWindow = false
+    // Always advertise the largest window the upstream lists for a model
+    // (`contextWindow.supportedLengths`), not just its default length.
+    // Rationale: the default (e.g. 300K for `hy4flash`) is what the desktop
+    // app requests, but the model accepts up to 960K, and VS Code sizes its
+    // context ring / compaction threshold from whatever the provider declares.
+    // Rows without `supportedLengths` (CN roster) are unaffected: they already
+    // carry their maximum, and `MEASURED_CONTEXT_WINDOWS` still wins where a
+    // lower ceiling was measured.
+    this.useMaximumContextWindow = true
     this.disabledModelIds = new Set()
   }
 
@@ -156,9 +164,16 @@ export class WorkBuddyCatalog {
       const base = measured === undefined || measured === current.contextWindow
         ? current
         : { ...current, contextWindow: measured }
-      const maximum = base.supportedContextWindows === undefined ? undefined : Math.max(...base.supportedContextWindows)
-      return this.useMaximumContextWindow && maximum !== undefined && maximum > base.contextWindow
-        ? { ...base, defaultContextWindow: base.defaultContextWindow ?? base.contextWindow, contextWindow: maximum }
+      const maximum = Array.isArray(base.supportedContextWindows) && base.supportedContextWindows.length > 0
+        ? Math.max(...base.supportedContextWindows)
+        : undefined
+      // Never expand past a measured ceiling: the upstream refused requests
+      // above it even though the document advertises more.
+      const target = maximum !== undefined && (measured === undefined || maximum <= measured)
+        ? maximum
+        : undefined
+      return this.useMaximumContextWindow && target !== undefined && target > base.contextWindow
+        ? { ...base, defaultContextWindow: base.defaultContextWindow ?? base.contextWindow, contextWindow: target }
         : base
     })
   }
