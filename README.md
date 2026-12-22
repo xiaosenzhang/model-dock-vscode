@@ -1,10 +1,10 @@
 # 模型坞
 
-把 **WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公** 的模型接进 VS Code 自带的 **Copilot Chat 模型选择器**。
+把 **WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公 / Trae CN 企业版** 的模型接进 VS Code 自带的 **Copilot Chat 模型选择器**。
 
 登录通过各平台的官方设备授权流程完成，凭据仅保存在扩展自身的数据目录中；扩展可直接使用，无需额外运行本地服务。
 
-- 版本：0.5.0
+- 版本：0.6.0
 - 要求：VS Code **1.104+**
 
 ## 用法
@@ -27,7 +27,7 @@ npm run package
 
 ### 2. 登录
 
-1. 命令面板（`Cmd+Shift+P`）-> **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公）。
+1. 命令面板（`Cmd+Shift+P`）-> **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公 / Trae CN 企业版）。
 2. 在通知里点 **「打开浏览器」** 完成平台授权，回来后点 **「我已登录」**，扩展轮询拿到令牌。
 3. 登录成功后状态栏显示 **「模型坞 N」**。
 
@@ -40,6 +40,7 @@ npm run package
 | `WB` | WorkBuddy 国内版 | `safe_workbuddy/deepseek-v4.1-flash` |
 | `WBAI` | WorkBuddy AI 国际版 | `safe_workbuddy-global/deepseek-v4.1-flash` |
 | `QW` | 千问办公 | `safe_qwenwork/deepseek-flash` |
+| `TRAE` | Trae CN 企业版 | `safe_trae-cn/glm-5.3` |
 
 ### 4. 常用命令
 
@@ -57,7 +58,7 @@ npm run package
 
 ### 5. 显示哪些模型
 
-默认**显示全部模型**（国际版、国内版、千问办公三组目录里的所有模型）。
+默认**显示全部模型**（国际版、国内版、千问办公、Trae CN 企业版四组目录里的所有模型）。
 
 ## 常见问题
 

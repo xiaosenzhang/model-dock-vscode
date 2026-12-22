@@ -1,0 +1,8 @@
+OFM Trae API 3 provider
+Independent implementation based on protocol observations and interfaces in @magpie-community/opencode-trae-auth 0.2.60 (MIT; https://github.com/magpie-community/plugins/tree/main/packages/trae).
+Exact reference archive sha256: 1e5a98e5f5dc980f40bc9dbbc6d82d25bb442818925745d93f480508d4920230.
+Additional behavior reference: OFM src/accounts/providers/trae and wangqi233/trae2api, autumnsentiment/Trae2api-cn as cited by that upstream. No upstream business module is imported.
+The upstream wire is proprietary SOLO SSE. Package-local transformSoloStream translates it to standard OpenAI SSE for the shared SDK transport. This is not a claim that the upstream itself is OpenAI-compatible.
+Personal CN, Global SG/US and enterprise paths are implemented but NOT_RUN with real accounts in this task. Dynamic custom tenant hosts beyond the explicitly declared official consoles require separately granted host origin capability; they are rejected rather than guessed.
+Explicit manual import renews and can rotate the supplied refresh token; it never reads a local client profile.
+Route/plan flags are stored as one encrypted accountData JSON string, rather than short secret values that would accidentally redact ordinary model text. Browser callback requires userJwt and a random private callback path; the real realm must be validated to preserve that path.

@@ -1,8 +1,8 @@
 {
   "name": "safe-model-dock-vscode",
   "displayName": "模型坞",
-  "description": "把 WorkBuddy / WorkBuddy AI / 千问办公 的模型接入 Copilot Chat 模型选择器（扩展内直连）。",
-  "version": "0.5.0",
+  "description": "把 WorkBuddy / WorkBuddy AI / 千问办公 / Trae CN 的模型接入 Copilot Chat 模型选择器（扩展内直连）。",
+  "version": "0.6.0",
   "publisher": "Jason001",
   "author": "Jason",
   "license": "MIT",
@@ -23,7 +23,7 @@
     "vscode": "^1.104.0"
   },
   "categories": ["AI", "Chat"],
-  "keywords": ["copilot", "chat", "model", "dock", "workbuddy", "qwenwork", "千问办公"],
+  "keywords": ["copilot", "chat", "model", "dock", "workbuddy", "qwenwork", "trae", "trae-cn", "千问办公"],
   "main": "./out/extension.js",
   "activationEvents": [
     "onStartupFinished",
@@ -89,7 +89,7 @@
         "safeModelDock.showPaidModels": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "默认显示三组（国际版 WorkBuddy AI、国内版 WorkBuddy、千问办公）目录里的全部模型。关闭后改为精简显示：国际版只显示免费模型，国内版只显示 `deepseek-v4.1-flash`，千问办公只显示 `DeepSeek-V4.1-Flash`。若使用 [选择显示的模型…](command:safeModelDock.pickModels) 勾选了模型，则以勾选结果为准。"
+          "markdownDescription": "默认显示四组（国际版 WorkBuddy AI、国内版 WorkBuddy、千问办公、Trae CN）目录里的全部模型。关闭后改为精简显示：国际版只显示免费模型，国内版只显示 `deepseek-v4.1-flash`，千问办公只显示 `DeepSeek-V4.1-Flash`，Trae CN（付费车道）不显示。若使用 [选择显示的模型…](command:safeModelDock.pickModels) 勾选了模型，则以勾选结果为准。"
         },
         "safeModelDock.enabledModels": {
           "type": "array",

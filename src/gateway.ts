@@ -120,6 +120,7 @@ export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   safe_workbuddy: 'WorkBuddy',
   'safe_workbuddy-global': 'WorkBuddy AI',
   safe_qwenwork: '千问办公',
+  'safe_trae-cn': 'Trae CN',
   safe_qoder: 'Qoder',
   'safe_qoder-cn': 'Qoder 国内版',
 };
@@ -131,7 +132,7 @@ export function capabilitiesForProvider(provider: string): ProviderCapabilities 
   // Qoder's upstream still doesn't resolve chat images. All of these have been
   // observed completing model tool calls. Unsupported providers stay
   // conservative rather than advertising untested features.
-  if (provider === 'safe_qwenwork') return { imageInput: true, toolCalling: true };
+  if (provider === 'safe_qwenwork' || provider === 'safe_trae-cn') return { imageInput: true, toolCalling: true };
   if (provider === 'safe_workbuddy' || provider === 'safe_workbuddy-global') return { imageInput: true, toolCalling: true };
   if (provider === 'safe_qoder' || provider === 'safe_qoder-cn') return { imageInput: false, toolCalling: true };
   return { imageInput: false, toolCalling: false };

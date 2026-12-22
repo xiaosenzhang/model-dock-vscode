@@ -17,6 +17,10 @@ import {
   type QwenworkLane,
   type QwenworkModel,
 } from './qwenwork.js';
+import {
+  createTraeCnLane,
+  toRegisteredTraeCnModel,
+} from './traecn.js';
 
 const VENDOR = 'safe-model-dock';
 const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
@@ -90,6 +94,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const dataDir = path.join(context.globalStorageUri.fsPath, 'workbuddy');
   const lanes = createWorkbuddyLanes(dataDir, log);
   const qwenLane = createQwenworkLane(path.join(context.globalStorageUri.fsPath, 'qwenwork'), log);
+  const traeLane = createTraeCnLane(path.join(context.globalStorageUri.fsPath, 'traecn'), log);
+  context.subscriptions.push({ dispose: () => { void traeLane.close(); } });
 
   /** A model entry as the VS Code provider needs it (both lane kinds). */
   type ModelEntry = {
@@ -135,6 +141,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         if (reg) list.push({ info: reg.info, dock: reg.dock, upstreamModelId: row.id, shim: qwenLane.shim });
       }
     }
+    if (traeLane.isSignedIn()) {
+      for (const row of traeLane.catalog()) {
+        const reg = toRegisteredTraeCnModel(traeLane, row);
+        if (reg) list.push({ info: reg.info, dock: reg.dock, upstreamModelId: row.id, shim: traeLane.shim });
+      }
+    }
     return list;
   }
 
@@ -163,6 +175,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       } else if (provider === 'safe_workbuddy' || provider === 'safe_qwenwork') {
         const defaultId = provider === 'safe_qwenwork' ? QWENWORK_DEFAULT_MODEL_ID : CN_DEFAULT_MODEL_ID;
         if (m.upstreamModelId === defaultId) out.push(m);
+      } else if (provider === 'safe_trae-cn') {
+        // Trae CN is a paid lane with no free default; hide it in trimmed mode.
       } else {
         out.push(m);
       }
@@ -172,15 +186,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   function renderStatus(): void {
     const count = allModels().length;
-    const signedIn = lanes.filter(l => l.catalog.isVisible()).length + (qwenLane.isSignedIn() ? 1 : 0);
-    const laneTotal = lanes.length + 1;
+    const signedIn = lanes.filter(l => l.catalog.isVisible()).length + (qwenLane.isSignedIn() ? 1 : 0) + (traeLane.isSignedIn() ? 1 : 0);
+    const laneTotal = lanes.length + 2;
     if (count > 0) {
       status.text = `$(hubot) 模型坞 ${count}`;
       status.tooltip = `直连：${count} 个模型（${signedIn}/${laneTotal} 条 lane 已登录）。点击查看状态并刷新。`;
       status.show();
     } else if (signedIn === 0) {
       status.text = '$(sign-in) 模型坞未登录';
-      status.tooltip = '还没有登录 WorkBuddy / 千问办公。点击运行「模型坞：登录…」。';
+      status.tooltip = '还没有登录 WorkBuddy / 千问办公 / Trae CN。点击运行「模型坞：登录…」。';
       status.show();
     } else {
       status.text = '$(warning) 模型坞 0';
@@ -194,7 +208,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // shim.baseUrl() is only final once the loopback listener is up: the
     // default port may collide between the two lanes and fall back to an
     // ephemeral one. Wait for all before anything reads baseUrl().
-    await Promise.all([...lanes.map(l => l.shim.ready), qwenLane.shim.ready]);
+    await Promise.all([...lanes.map(l => l.shim.ready), qwenLane.shim.ready, traeLane.shim.ready]);
     for (const lane of lanes) {
       const s = await lane.store.status();
       const signedIn = s.state === 'signed-in';
@@ -214,6 +228,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         log(`[${qwenLane.displayName}] 目录刷新失败：${qwenLane.catalogState.error ?? '未知错误'}`);
         if (reason !== 'auto') {
           void vscode.window.showWarningMessage(`模型坞：${qwenLane.displayName} 目录刷新失败：${qwenLane.catalogState.error ?? ''}`);
+        }
+      }
+    }
+    if (traeLane.isSignedIn()) {
+      const ok = await traeLane.refreshCatalog({ force: true });
+      if (!ok && !quiet) {
+        const error = traeLane.status().catalogError ?? '未知错误';
+        log(`[${traeLane.displayName}] 目录刷新失败：${error}`);
+        if (reason !== 'auto') {
+          void vscode.window.showWarningMessage(`模型坞：${traeLane.displayName} 目录刷新失败：${error}`);
         }
       }
     }
@@ -391,6 +415,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       action: () => loginLane(l),
     }));
     choices.push({ label: qwenLane.displayName, description: '千问办公（设备授权登录）', action: () => loginQwenwork() });
+    choices.push({ label: traeLane.displayName, description: 'Trae CN（浏览器授权登录）', action: () => loginTraeCn() });
     const pick = await vscode.window.showQuickPick(choices, { title: '模型坞：登录' });
     if (!pick) return;
     await pick.action?.();
@@ -428,6 +453,50 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   }
 
+
+  /** Browser authorization login for Trae CN (loopback callback). */
+  async function loginTraeCn(): Promise<void> {
+    try {
+      const attempt = await traeLane.beginLogin();
+      void vscode.window.showInformationMessage(
+        '模型坞：请在浏览器完成 Trae CN 登录，完成后回到 VS Code。',
+        { modal: false },
+        '打开浏览器',
+        '我已登录',
+      ).then(choice => {
+        if (choice === '打开浏览器') void vscode.env.openExternal(vscode.Uri.parse(attempt.authUrl));
+      });
+      let done = false;
+      for (let i = 0; i < 600 && !done; i++) {
+        const outcome = traeLane.pollLogin(attempt.state);
+        if (outcome.status === 'complete') {
+          done = true;
+          modelChanges.fire();
+          renderStatus();
+          const st = traeLane.status();
+          const ok = st.catalogError === undefined;
+          void vscode.window.showInformationMessage(
+            `模型坞：${traeLane.displayName} 已登录${st.auth?.nickname ? `（${st.auth.nickname}）` : ''}，已加载 ${traeLane.catalog().length} 个模型${ok ? '' : '（目录刷新失败）'}。`,
+          );
+          break;
+        }
+        if (outcome.status === 'error') {
+          done = true;
+          void vscode.window.showWarningMessage(`模型坞：${traeLane.displayName} 登录失败：${outcome.error ?? '未知错误'}`);
+          break;
+        }
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      if (!done) {
+        traeLane.cancelLogin(attempt.state);
+        void vscode.window.showWarningMessage(`模型坞：${traeLane.displayName} 登录超时。请重试。`);
+      }
+    } catch (error) {
+      log(`Trae CN 登录发起失败：${explain(error)}`);
+      void vscode.window.showErrorMessage(`模型坞：${traeLane.displayName} 登录失败：${explain(error)}`);
+    }
+  }
+
   context.subscriptions.push(
     vscode.commands.registerCommand('safeModelDock.setup', async () => { await setupInteractive(); }),
     vscode.commands.registerCommand('safeModelDock.refresh', async () => {
@@ -443,6 +512,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         out.appendLine(`  ${lane.displayName}: ${s.state === 'signed-in' ? `已登录${s.nickname ? `（${s.nickname}）` : ''}` : '未登录'}，目录 ${lane.catalog.current().length} 个，来源 ${lane.catalog.source}`);
       }
       out.appendLine(`  ${qwenLane.displayName}: ${qwenLane.isSignedIn() ? '已登录' : '未登录'}，目录 ${qwenLane.catalog().length} 个，来源 ${qwenLane.catalogState.source}`);
+      const traeStatus = traeLane.status();
+      out.appendLine(`  ${traeLane.displayName}: ${traeLane.isSignedIn() ? `已登录${traeStatus.auth?.nickname ? `（${traeStatus.auth.nickname}）` : ''}` : '未登录'}，目录 ${traeLane.isSignedIn() ? traeLane.catalog().length : 0} 个，来源 ${traeStatus.catalogSource ?? 'none'}${traeStatus.catalogError ? `，错误：${traeStatus.catalogError}` : ''}`);
       void vscode.window.showInformationMessage(`模型坞连接正常：${allModels().length} 个模型可用。`);
     }),
         vscode.commands.registerCommand('safeModelDock.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:Jason001.safe-model-dock-vscode')),
@@ -459,6 +530,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         if (provider === 'safe_workbuddy') return 'WorkBuddy · 国内版';
         if (provider === 'safe_workbuddy-global') return 'WorkBuddy AI · 国际版';
         if (provider === 'safe_qwenwork') return '千问办公';
+        if (provider === 'safe_trae-cn') return 'Trae CN';
         return provider;
       };
       const items: Item[] = [];
@@ -512,6 +584,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         action: async () => { await l.logout(); },
       }));
       choices.push({ label: qwenLane.displayName, description: '千问办公', action: () => { qwenLane.store.clear(); } });
+      choices.push({ label: traeLane.displayName, description: 'Trae CN', action: () => { traeLane.logout(); } });
       const pick = await vscode.window.showQuickPick(choices, { title: '模型坞：退出哪个登录' });
       if (!pick) return;
       await pick.action?.();

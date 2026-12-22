@@ -7,6 +7,9 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const pairs = [
   ['src/vendor/qwenwork/research', 'out/vendor/qwenwork/research'],
+  ['src/vendor/traecn/LICENSE.dsh-model-dock', 'out/vendor/traecn/LICENSE.dsh-model-dock'],
+  ['src/vendor/traecn/vendor/LICENSE.ofm-trae', 'out/vendor/traecn/vendor/LICENSE.ofm-trae'],
+  ['src/vendor/traecn/vendor/NOTICE.ofm-trae', 'out/vendor/traecn/vendor/NOTICE.ofm-trae'],
 ];
 
 for (const [from, to] of pairs) {
