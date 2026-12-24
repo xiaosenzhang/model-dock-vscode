@@ -1,15 +1,19 @@
 # Changelog
 
-## 0.6.0
+## 0.7.0
 
 - **模型选择器按平台拆分**：移除汇总入口，改为 4 个独立平台入口（WorkBuddy / WorkBuddy AI / 千问办公 / Trae CN），各带官方品牌图标，模型名保持干净。
 - 声明 `capabilities.agentsWindow.supported: true`，默认支持在 Agents 窗口运行，无需手动配置 `extensions.supportAgentsWindow`。
 - **模型显示规则简化**：默认显示全部模型；「选择显示的模型…」改为维护隐藏黑名单（`safeModelDock.hiddenModels`），上游新上架模型会自动显示；新增统一的 `safeModelDock.freeOnly` 开关（只显示免费模型），替代旧的 `showPaidModels` / `enabledModels` 双配置，并自动迁移旧设置。
+- README 增加模型选择器截图，补充隐私说明。
+
+## 0.6.0
+
 - **新增 Trae CN 渠道**：参考薪灵「安全模型坞」的 `traecn-direct` 车道，将 Trae CN（trae.cn 国内版）接入 VS Code 模型选择器。
   - 浏览器授权登录（本机回环回调），令牌只保存在扩展自己的 `<globalStorage>/traecn/` 数据目录；支持设备绑定续期。
   - 使用账号实时目录，按上游声明展示上下文窗口、输出上限、图片输入和思考等级；支持模型目录刷新、登录状态检查与退出登录。
   - 通过扩展内回环 OpenAI-compatible shim 调用 Trae 的 SOLO SSE 接口，支持流式文本、工具调用和推理档位映射。
-  - Trae CN 为付费车道：默认显示全部模型，同样支持在「选择显示的模型…」中按勾选控制显隐。
+  - Trae CN 为付费车道：默认显示全部模型；关闭 `safeModelDock.showPaidModels` 后不显示，仍可用「选择显示的模型…」显式勾选。
   - 模型名与详情显示 Trae 上游 `features.consumption_rate.data.rate` 对应的消耗倍率（如 `x0.12` / `x0.78`）；上游未声明的模型显示「未标注价格」。
 - 新增 Trae CN 的模型转换、shim 与扩展契约测试；补充第三方许可说明。
 
