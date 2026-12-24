@@ -19,7 +19,7 @@ const vscode = {
   env: { openExternal: async () => true },
   Uri: { parse: s => s },
   StatusBarAlignment: { Right: 1 },
-  lm: { registerLanguageModelChatProvider: (id, p) => { assert.equal(id, 'safe-model-dock'); provider = p; return new Disposable(); } },
+  lm: { registerLanguageModelChatProvider: (id, p) => { if (id === 'safe-model-dock-trae') provider = p; return new Disposable(); } },
   commands: { registerCommand: () => new Disposable(), executeCommand: async () => undefined },
   LanguageModelTextPart: TextPart, LanguageModelToolCallPart: ToolCallPart, LanguageModelToolResultPart: ToolResultPart, LanguageModelError,
   LanguageModelChatToolMode: { Auto: 1, Required: 2 },

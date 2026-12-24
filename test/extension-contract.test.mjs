@@ -20,7 +20,15 @@ class TextPart { constructor(value) { this.value = value; } }
 class ToolCallPart { constructor(callId, name, input) { this.callId = callId; this.name = name; this.input = input; } }
 class ToolResultPart { constructor(callId, content) { this.callId = callId; this.content = content; } }
 class LanguageModelError extends Error { constructor(message, code) { super(message); this.code = code; } static NoPermissions(m) { return new LanguageModelError(m, 'NoPermissions'); } static Blocked(m) { return new LanguageModelError(m, 'Blocked'); } }
-let provider;
+let wbProvider, wbaiProvider;
+const provider = {
+  provideLanguageModelChatInformation: async (opts, token) => [
+    ...(await (wbProvider?.provideLanguageModelChatInformation(opts, token) ?? [])),
+    ...(await (wbaiProvider?.provideLanguageModelChatInformation(opts, token) ?? [])),
+  ],
+  provideTokenCount: (m, text, opts, token) => wbaiProvider.provideTokenCount(m, text, opts, token),
+  provideLanguageModelChatResponse: (m, msgs, opts, progress, token) => wbaiProvider.provideLanguageModelChatResponse(m, msgs, opts, progress, token),
+};
 const vscode = {
   EventEmitter,
   workspace: { getConfiguration: () => ({ get: (_k, d) => d, update: async () => {} }), onDidChangeConfiguration: () => new Disposable() },
@@ -28,7 +36,7 @@ const vscode = {
   env: { openExternal: async () => true },
   Uri: { parse: s => s },
   StatusBarAlignment: { Right: 1 },
-  lm: { registerLanguageModelChatProvider: (id, p) => { assert.equal(id, 'safe-model-dock'); provider = p; return new Disposable(); } },
+  lm: { registerLanguageModelChatProvider: (id, p) => { if (id === 'safe-model-dock-wb') wbProvider = p; if (id === 'safe-model-dock-wbai') wbaiProvider = p; return new Disposable(); } },
   commands: { registerCommand: (_id, fn) => new Disposable(), executeCommand: async () => undefined },
   LanguageModelTextPart: TextPart, LanguageModelToolCallPart: ToolCallPart, LanguageModelToolResultPart: ToolResultPart, LanguageModelError,
   LanguageModelChatToolMode: { Auto: 1, Required: 2 },
@@ -76,8 +84,8 @@ test('activate registers a vendor, discovers real models, streams, reports tools
   const docs = await provider.provideLanguageModelChatInformation({ silent: true }, { isCancellationRequested: false });
   assert.ok(docs.length > 0, 'real WorkBuddy catalog returned models');
   assert.ok(docs.every(d => d.id.startsWith('safe_workbuddy')), 'only WorkBuddy lanes are served directly');
-  // Both WorkBuddy lanes are listed by default (showPaidModels defaults to true
-  // since 0.4.2); each row's billing line lives in `detail`.
+  // Both WorkBuddy lanes are listed by default (all models shown unless hidden);
+  // each row's billing line lives in `detail`.
   const globalDocs = docs.filter(d => d.id.startsWith('safe_workbuddy-global/'));
   assert.ok(globalDocs.length > 0, 'a WorkBuddy AI model is included');
   assert.ok(globalDocs.every(d => /免费|倍率|未标注价格/.test(d.detail)), 'every row carries its billing line');

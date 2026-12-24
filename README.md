@@ -9,22 +9,6 @@
 
 ## 用法
 
-### 1. 安装
-
-在 VS Code 的扩展视图搜索 **模型坞** 安装，
-
-或从 GitHub 源码自行编译安装：
-
-```sh
-git clone https://github.com/xiaosenzhang/model-dock-vscode.git
-cd model-dock-vscode
-npm install
-npm run compile
-npm run package
-```
-
-把生成的 `safe-model-dock-vscode-*.vsix` 装进 VS Code：扩展视图右上角 `…` → **从 VSIX 安装…** → 选文件 → 重新加载窗口。
-
 ### 2. 登录
 
 1. 命令面板（`Cmd+Shift+P`）-> **「模型坞：登录…」**，选渠道（WorkBuddy 国内版 / WorkBuddy AI 国际版 / 千问办公 / Trae CN 企业版）。
@@ -33,14 +17,21 @@ npm run package
 
 ### 3. 选模型
 
-打开 Copilot Chat 的模型选择器，在 **模型坞** 分组里挑一个即可。模型名前带平台缩写：
+打开 Copilot Chat 的模型选择器，点顶部按平台分开的入口图标：
 
-| 缩写 | 渠道 | 模型 id 示例 |
+- **WorkBuddy**（国内版，紫色猫头图标）
+- **WorkBuddy AI**（国际版，青绿色猫头图标）
+- **千问办公**（绿色几何图标）
+- **Trae CN**（绿色方块图标）
+
+模型 id 对应关系：
+
+| 模型选择器入口 | 渠道 | 模型 id 示例 |
 | --- | --- | --- |
-| `WB` | WorkBuddy 国内版 | `safe_workbuddy/deepseek-v4.1-flash` |
-| `WBAI` | WorkBuddy AI 国际版 | `safe_workbuddy-global/deepseek-v4.1-flash` |
-| `QW` | 千问办公 | `safe_qwenwork/deepseek-flash` |
-| `TRAE` | Trae CN 企业版 | `safe_trae-cn/glm-5.3` |
+| WorkBuddy | WorkBuddy 国内版 | `safe_workbuddy/deepseek-v4.1-flash` |
+| WorkBuddy AI | WorkBuddy AI 国际版 | `safe_workbuddy-global/deepseek-v4.1-flash` |
+| 千问办公 | 千问办公 | `safe_qwenwork/deepseek-flash` |
+| Trae CN | Trae CN 企业版 | `safe_trae-cn/glm-5.3` |
 
 ### 4. 常用命令
 
@@ -51,17 +42,20 @@ npm run package
 | 模型坞：登录… | 走设备授权登录某个渠道 |
 | 刷新模型 | 重新拉上游模型目录 |
 | 检查连接与模型 | 在输出面板打印登录态、目录、可用模型 |
-| 选择显示的模型… | 勾选列表，只显示勾中的模型 |
-| 恢复默认模型显示 | 清空勾选，回到默认精简规则 |
-| 打开扩展设置 | 跳到本扩展的设置项 |
+| 选择显示的模型… | 按平台分组勾选；取消勾选的模型会被隐藏（存为黑名单） |
+| 恢复默认模型显示 | 清空隐藏列表并关闭「只显示免费模型」，显示全部模型 |
+| 打开扩展设置 | 跳到本扩展的设置项（含「只显示免费模型」开关） |
 | 模型坞：退出登录 | 删除某个渠道的凭据 |
 
 ### 5. 显示哪些模型
 
-默认**显示全部模型**（国际版、国内版、千问办公、Trae CN 企业版四组目录里的所有模型）。
+- 默认**显示全部模型**，上游以后新上架的模型也会自动出现。
+- 想精简列表时，运行 **「选择显示的模型…」** 取消勾选不需要的模型即可（只记录被取消勾选的 id，不影响新模型）。「恢复默认模型显示」可一键重置。
+- 也可以打开设置里的 **「Safe Model Dock: Free Only」**（`safeModelDock.freeOnly`），对四个平台统一只显示 `free` 模型。手动隐藏的模型不会因此恢复显示。
+- 已经选中的模型即使被隐藏，当前会话里仍可正常对话，切走或重选后即可切换。
 
 ## 常见问题
-
+平台入口图标
 - **状态栏显示「未登录」**：重新运行「模型坞：登录…」。
 - **模型没出现**：跑一次「检查连接与模型」；再「刷新模型」；模型选择器有缓存，必要时重新加载窗口。
 - **401 / 鉴权失败**：令牌过期或被轮换，重新登录。

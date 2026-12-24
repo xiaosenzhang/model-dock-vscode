@@ -9,6 +9,7 @@ tsconfig.json
 .vscode/**
 media/**
 !media/icon.png
+!media/icons/**
 .gitignore
 *.tgz
 *.vsix

@@ -23,6 +23,13 @@ import {
 } from './traecn.js';
 
 const VENDOR = 'safe-model-dock';
+/** Per-platform vendors: each gets its own tab/group in the model picker. */
+const VENDOR_GROUPS: ReadonlyArray<{ vendor: string; idPrefix?: string }> = [
+  { vendor: `${VENDOR}-wb`, idPrefix: 'safe_workbuddy/' },
+  { vendor: `${VENDOR}-wbai`, idPrefix: 'safe_workbuddy-global/' },
+  { vendor: `${VENDOR}-qwen`, idPrefix: 'safe_qwenwork/' },
+  { vendor: `${VENDOR}-trae`, idPrefix: 'safe_trae-cn/' },
+];
 const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 function isCancellation(error: unknown): boolean {
@@ -107,25 +114,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   };
 
   /** Show every model in every group (the default). Turning it off trims the list. */
-  function showPaidModels(): boolean {
-    return vscode.workspace.getConfiguration('safeModelDock').get<boolean>('showPaidModels', true) === true;
+  function freeOnly(): boolean {
+    return vscode.workspace.getConfiguration('safeModelDock').get<boolean>('freeOnly', false) === true;
   }
 
-  /**
-   * Explicit model pick-list (the "选择显示的模型…" QuickPick). Empty / unset
-   * means "use the default trimming rules below".
-   */
-  function enabledModels(): string[] | undefined {
-    const value = vscode.workspace.getConfiguration('safeModelDock').get<unknown>('enabledModels');
-    if (!Array.isArray(value)) return undefined;
-    const ids = value.filter((x): x is string => typeof x === 'string' && x !== '');
-    return ids.length > 0 ? ids : undefined;
+  /** Models the user explicitly unchecked in 「选择显示的模型…」. */
+  function hiddenModels(): Set<string> {
+    const value = vscode.workspace.getConfiguration('safeModelDock').get<unknown>('hiddenModels');
+    if (!Array.isArray(value)) return new Set();
+    return new Set(value.filter((x): x is string => typeof x === 'string' && x !== ''));
   }
-
-  /** The one model the CN (WorkBuddy) group keeps when showPaidModels is off. */
-  const CN_DEFAULT_MODEL_ID = 'deepseek-v4.1-flash';
-  /** The one model the 千问办公 group keeps when showPaidModels is off. */
-  const QWENWORK_DEFAULT_MODEL_ID = 'deepseek-flash';
   /** Every model every signed-in lane serves (no trimming). */
   function allCandidateModels(): ModelEntry[] {
     const list: ModelEntry[] = [];
@@ -151,37 +149,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
 
   /**
-   * The models the VS Code provider actually lists.
-   *
-   * 1. `safeModelDock.enabledModels` (the QuickPick pick-list) wins when set.
-   * 2. Otherwise, with `showPaidModels` on (default) everything is listed; turning
-   *    it off trims to: WorkBuddy AI = free-only, WorkBuddy CN =
-   *    deepseek-v4.1-flash, 千问办公 = deepseek-flash.
+   * The models the VS Code provider actually lists:
+   * 1. Everything from signed-in lanes, except `safeModelDock.hiddenModels`
+   *    (so newly published upstream models show up automatically).
+   * 2. When `safeModelDock.freeOnly` is on, only free models remain.
    */
   function allModels(): ModelEntry[] {
-    const candidates = allCandidateModels();
-    const picked = enabledModels();
-    if (picked !== undefined) {
-      const set = new Set(picked);
-      return candidates.filter(m => set.has(m.info.id));
-    }
-    if (showPaidModels()) return candidates;
-    const out: ModelEntry[] = [];
-    for (const m of candidates) {
-      const provider = m.info.id.split('/')[0];
-      if (provider === 'safe_workbuddy-global') {
-        // Free models only (billing.free === true -> the detail/tooltip says 免费).
-        if (m.dock.free === true) out.push(m);
-      } else if (provider === 'safe_workbuddy' || provider === 'safe_qwenwork') {
-        const defaultId = provider === 'safe_qwenwork' ? QWENWORK_DEFAULT_MODEL_ID : CN_DEFAULT_MODEL_ID;
-        if (m.upstreamModelId === defaultId) out.push(m);
-      } else if (provider === 'safe_trae-cn') {
-        // Trae CN is a paid lane with no free default; hide it in trimmed mode.
-      } else {
-        out.push(m);
+    const hidden = hiddenModels();
+    const onlyFree = freeOnly();
+    return allCandidateModels().filter(m => !hidden.has(m.info.id) && (!onlyFree || m.dock.free === true));
+  }
+
+  /** Carry an old explicit `enabledModels` whitelist over into `hiddenModels` once. */
+  async function migrateLegacyModelFilter(): Promise<void> {
+    const cfg = vscode.workspace.getConfiguration('safeModelDock');
+    const legacyPicked = cfg.get<unknown>('enabledModels');
+    const legacyShowPaid = cfg.get<unknown>('showPaidModels');
+    const hidden = [...hiddenModels()];
+    if (Array.isArray(legacyPicked)) {
+      const picked = new Set(legacyPicked.filter((x): x is string => typeof x === 'string' && x !== ''));
+      if (picked.size > 0) {
+        for (const m of allCandidateModels()) {
+          if (!picked.has(m.info.id) && !hidden.includes(m.info.id)) hidden.push(m.info.id);
+        }
       }
     }
-    return out;
+    if (legacyShowPaid === false) {
+      for (const m of allCandidateModels()) {
+        if (m.dock.free !== true && !hidden.includes(m.info.id)) hidden.push(m.info.id);
+      }
+    }
+    if (Array.isArray(legacyPicked) || typeof legacyShowPaid === 'boolean') {
+      await cfg.update('hiddenModels', hidden, vscode.ConfigurationTarget.Global);
+      await cfg.update('enabledModels', undefined, vscode.ConfigurationTarget.Global);
+      await cfg.update('showPaidModels', undefined, vscode.ConfigurationTarget.Global);
+    }
   }
 
   function renderStatus(): void {
@@ -245,12 +247,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     renderStatus();
   }
 
-  const provider: vscode.LanguageModelChatProvider = {
+  function createProvider(idPrefix?: string): vscode.LanguageModelChatProvider {
+    return {
     onDidChangeLanguageModelChatInformation: modelChanges.event,
 
     async provideLanguageModelChatInformation(_options, token) {
       if (token.isCancellationRequested) return [];
-      return allModels().map(m => m.info);
+      const models = idPrefix === undefined
+        ? allModels()
+        : allModels().filter(m => m.info.id.startsWith(idPrefix));
+      return models.map(m => m.info);
     },
 
     async provideLanguageModelChatResponse(modelInfo, messages, options, progress, token) {
@@ -352,9 +358,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       // there is no model tokenizer exposed by the local gateway.
       return Math.max(1, Math.ceil(chars / 3));
     },
-  };
+    };
+  }
 
-  context.subscriptions.push(vscode.lm.registerLanguageModelChatProvider(VENDOR, provider));
+  for (const group of VENDOR_GROUPS) {
+    context.subscriptions.push(
+      vscode.lm.registerLanguageModelChatProvider(group.vendor, createProvider(group.idPrefix)),
+    );
+  }
 
   /** Device-authorization login for one WorkBuddy lane. */
   async function loginLane(lane: WorkbuddyLane): Promise<void> {
@@ -439,7 +450,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         const visibleCount = allModels().filter(m => m.info.id.startsWith('safe_qwenwork/')).length;
         const shown = visibleCount === qwenLane.catalog().length
           ? `${visibleCount} 个模型`
-          : `${visibleCount} 个模型（完整目录 ${qwenLane.catalog().length} 个，可在设置 safeModelDock.showPaidModels 中开启）`;
+          : `${visibleCount} 个模型（完整目录 ${qwenLane.catalog().length} 个，部分已被隐藏，可用「选择显示的模型…」恢复）`;
         void vscode.window.showInformationMessage(
           `模型坞：${qwenLane.displayName} 已登录${credential.user?.name ? `（${credential.user.name}）` : ''}，已加载 ${shown}${ok ? '' : '（目录刷新失败）'}。`,
         );
@@ -539,8 +550,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         const group = providerLabel(m.info.id);
         if (group !== lastGroup) {
           lastGroup = group;
-          // QuickPickItemKind.Separator is only present in current VS Code
-          // (and not in the test host stub): guard so older hosts still work.
           const sep = (vscode as any).QuickPickItemKind?.Separator;
           if (sep !== undefined) items.push({ label: group, kind: sep, description: '' });
         }
@@ -552,29 +561,55 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           modelId: m.info.id,
         });
       }
-      const picked = await vscode.window.showQuickPick(items, {
-        title: '模型坞：选择要显示的模型（勾选后保存）',
-        canPickMany: true,
-        placeHolder: '已勾选当前显示的模型；再勾选其它模型就会出现在模型选择器里',
+      const qp = vscode.window.createQuickPick<Item>();
+      qp.title = '模型坞：选择要显示的模型（按回车保存，Esc 放弃）';
+      qp.canSelectMany = true;
+      qp.placeholder = '取消勾选 = 隐藏该模型；之后新上架的模型会自动显示';
+      qp.items = items;
+      const selectAllButton: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon('checklist'), tooltip: '全选所有模型（取消全部隐藏）' };
+      qp.buttons = [selectAllButton];
+      qp.onDidTriggerButton((button) => {
+        if (button !== selectAllButton) return;
+        const all = items.filter(i => i.modelId);
+        for (const i of all) i.picked = true;
+        qp.selectedItems = all;
+        qp.value = '';
       });
-      if (!picked) return;
-      const ids = (picked as Item[]).map(i => i.modelId).filter((x): x is string => typeof x === 'string');
-      if (ids.length === 0) {
-        void vscode.window.showWarningMessage('模型坞：至少选择一个模型。');
-        return;
-      }
-      // Store the explicit pick-list. Selecting all candidates is equivalent to
-      // selecting everything, so it stays an explicit list as well.
-      await vscode.workspace.getConfiguration('safeModelDock').update('enabledModels', ids, vscode.ConfigurationTarget.Global);
+      const pickedSet = new Set(current);
+      qp.selectedItems = items.filter(i => i.picked && i.modelId);
+      qp.onDidChangeSelection(sel => {
+        pickedSet.clear();
+        for (const s of sel) if (s.modelId) pickedSet.add(s.modelId);
+      });
+      const saved = new Promise<string[] | undefined>((resolve) => {
+        qp.onDidAccept(() => {
+          const ids = candidates.map(m => m.info.id).filter(id => pickedSet.has(id));
+          if (ids.length === 0) {
+            void vscode.window.showWarningMessage('模型坞：至少保留一个模型；如果想全部显示，可点右上角的「全选所有模型」按钮。');
+            return;
+          }
+          resolve(ids);
+          qp.hide();
+        });
+        qp.onDidHide(() => { resolve(undefined); qp.dispose(); });
+      });
+      qp.show();
+      const ids = await saved;
+      if (!ids) return;
+      const visible = new Set(ids);
+      const hidden = candidates.map(m => m.info.id).filter(id => !visible.has(id));
+      await vscode.workspace.getConfiguration('safeModelDock').update('hiddenModels', hidden, vscode.ConfigurationTarget.Global);
       modelChanges.fire();
       renderStatus();
-      void vscode.window.showInformationMessage(`模型坞：已更新，显示 ${allModels().length} 个模型。`);
+      void vscode.window.showInformationMessage(`模型坞：已更新，当前显示 ${ids.length} 个模型。`);
     }),
     vscode.commands.registerCommand('safeModelDock.resetModels', async () => {
-      await vscode.workspace.getConfiguration('safeModelDock').update('enabledModels', undefined, vscode.ConfigurationTarget.Global);
+      const cfg = vscode.workspace.getConfiguration('safeModelDock');
+      await cfg.update('hiddenModels', undefined, vscode.ConfigurationTarget.Global);
+      await cfg.update('freeOnly', false, vscode.ConfigurationTarget.Global);
       modelChanges.fire();
       renderStatus();
-      void vscode.window.showInformationMessage(`模型坞：已恢复默认显示（${allModels().length} 个模型）。`);
+      void vscode.window.showInformationMessage(`模型坞：已恢复显示全部模型（${allModels().length} 个）。`);
     }),
     vscode.commands.registerCommand('safeModelDock.logout', async () => {
       type Choice = { label: string; description?: string; action?: () => Promise<void> | void };
@@ -593,7 +628,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void vscode.window.showInformationMessage(`模型坞：已退出 ${pick.label} 登录。`);
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('safeModelDock.showPaidModels') || event.affectsConfiguration('safeModelDock.enabledModels')) {
+      if (event.affectsConfiguration('safeModelDock.freeOnly') || event.affectsConfiguration('safeModelDock.hiddenModels')) {
         modelChanges.fire();
         renderStatus();
       }
@@ -603,8 +638,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // Seed from the last saved catalog so a restart shows the same roster
   // before the first live fetch lands.
   for (const lane of lanes) lane.seedFromSavedCatalog();
-  renderStatus();
-  void refresh('startup', true);
+  void migrateLegacyModelFilter().catch(() => undefined).finally(() => {
+    renderStatus();
+    void refresh('startup', true);
+  });
 }
 
 export function deactivate(): void {

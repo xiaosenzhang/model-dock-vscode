@@ -27,7 +27,10 @@
   "main": "./out/extension.js",
   "activationEvents": [
     "onStartupFinished",
-    "onLanguageModelChatProvider:safe-model-dock",
+    "onLanguageModelChatProvider:safe-model-dock-wb",
+    "onLanguageModelChatProvider:safe-model-dock-wbai",
+    "onLanguageModelChatProvider:safe-model-dock-qwen",
+    "onLanguageModelChatProvider:safe-model-dock-trae",
     "onCommand:safeModelDock.setup",
     "onCommand:safeModelDock.refresh",
     "onCommand:safeModelDock.check",
@@ -39,8 +42,27 @@
   "contributes": {
     "languageModelChatProviders": [
       {
-        "vendor": "safe-model-dock",
-        "displayName": "模型坞",
+        "vendor": "safe-model-dock-wb",
+        "displayName": "WorkBuddy",
+        "icon": "media/icons/workbuddy.svg",
+        "managementCommand": "safeModelDock.setup"
+      },
+      {
+        "vendor": "safe-model-dock-wbai",
+        "displayName": "WorkBuddy AI",
+        "icon": "media/icons/workbuddy-ai.svg",
+        "managementCommand": "safeModelDock.setup"
+      },
+      {
+        "vendor": "safe-model-dock-qwen",
+        "displayName": "千问办公",
+        "icon": "media/icons/qwenwork.svg",
+        "managementCommand": "safeModelDock.setup"
+      },
+      {
+        "vendor": "safe-model-dock-trae",
+        "displayName": "Trae CN",
+        "icon": "media/icons/trae.png",
         "managementCommand": "safeModelDock.setup"
       }
     ],
@@ -86,16 +108,16 @@
     "configuration": {
       "title": "模型坞",
       "properties": {
-        "safeModelDock.showPaidModels": {
+        "safeModelDock.freeOnly": {
           "type": "boolean",
-          "default": true,
-          "markdownDescription": "默认显示四组（国际版 WorkBuddy AI、国内版 WorkBuddy、千问办公、Trae CN）目录里的全部模型。关闭后改为精简显示：国际版只显示免费模型，国内版只显示 `deepseek-v4.1-flash`，千问办公只显示 `DeepSeek-V4.1-Flash`，Trae CN（付费车道）不显示。若使用 [选择显示的模型…](command:safeModelDock.pickModels) 勾选了模型，则以勾选结果为准。"
+          "default": false,
+          "markdownDescription": "只显示免费模型（模型名后标注 `free` 的模型），对四个平台统一生效。手动隐藏的模型不会因此恢复显示。"
         },
-        "safeModelDock.enabledModels": {
+        "safeModelDock.hiddenModels": {
           "type": "array",
           "items": { "type": "string" },
           "default": [],
-          "markdownDescription": "通常由命令 [选择显示的模型…](command:safeModelDock.pickModels) 维护：会列出全部模型（带复选框），默认勾选当前显示的，勾选后保存。为空时按默认精简规则显示。[恢复默认显示](command:safeModelDock.resetModels)。模型 id 如 `safe_workbuddy-global/deepseek-v4.1-flash`。"
+          "markdownDescription": "要隐藏的模型 id 列表，由命令 [选择显示的模型…](command:safeModelDock.pickModels) 自动维护，无需手动编辑。默认全部显示，上游新上架的模型也会自动显示。想重置可运行 [恢复默认模型显示](command:safeModelDock.resetModels)。"
         }
       }
     }

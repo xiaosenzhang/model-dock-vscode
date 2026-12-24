@@ -9,3 +9,5 @@
 这些代码遵守 MIT 许可：保留原版权声明，按「现状」提供，不附带任何明示或暗示的担保。
 
 WorkBuddy、WorkBuddy AI、千问办公、Trae / Trae CN 为其各自所有者的商标；本扩展与它们无隶属或背书关系。
+
+`media/icons/` 下的渠道图标（`workbuddy.svg`、`workbuddy-ai.svg`、`qwenwork.svg`、`trae.png`）分别取自各平台官方网站的公开品牌图标，仅用于在模型选择器中标识对应模型来源平台，商标权利归各平台所有者所有。
