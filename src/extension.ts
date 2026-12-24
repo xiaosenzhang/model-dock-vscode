@@ -655,24 +655,40 @@ export function deactivate(): void {
 }
 
 /**
- * Show a restart prompt when the extension version changes. New vendor ids in
- * package.json (e.g. the 0.7.0 split into per-platform vendors) are only picked
- * up after the extension host restarts; without this users think the update
- * didn't work. We detect the change by comparing the stored version with the
- * current one and offer to restart the extension host immediately.
+ * Show a restart prompt only when the vendor declarations actually changed.
+ * Vendor ids in package.json (e.g. the 0.7.0 split into per-platform vendors)
+ * are only re-read when the extension host restarts; minor version bumps that
+ * leave the vendor structure untouched must not nag the user. We compare the
+ * stored vendor list with the current one and only offer a restart on change.
  */
 async function maybePromptRestart(context: vscode.ExtensionContext): Promise<void> {
+  if (!context.globalState) return;
+  const vendorKey = 'safeModelDock.knownVendors';
   const versionKey = 'safeModelDock.lastSeenVersion';
-  const current = context.extension?.packageJSON?.version as string | undefined;
-  if (!current) return;
-  const previous = context.globalState.get<string>(versionKey);
-  if (previous === current) return;
-  await context.globalState.update(versionKey, current);
-  // Only prompt when this is an actual upgrade from an older version, not the
-  // very first activation after install.
-  if (previous === undefined) return;
+  const pkg = (context.extension?.packageJSON ?? {}) as {
+    version?: string;
+    contributes?: { languageModelChatProviders?: Array<{ vendor: string }> | { vendor: string } };
+  };
+  const declared = pkg.contributes?.languageModelChatProviders;
+  const currentVendors = (Array.isArray(declared) ? declared : declared ? [declared] : [])
+    .map(p => p.vendor)
+    .filter((v): v is string => typeof v === 'string')
+    .sort();
+  const previousVendors = context.globalState.get<string[]>(vendorKey);
+  const previousVersion = context.globalState.get<string>(versionKey);
+
+  await context.globalState.update(vendorKey, currentVendors);
+  await context.globalState.update(versionKey, pkg.version ?? '');
+
+  // First activation after install (nothing recorded yet): no prompt.
+  if (previousVendors === undefined) return;
+  // Only prompt when the vendor structure actually changed.
+  const changed = currentVendors.length !== previousVendors.length
+    || currentVendors.some((v, i) => v !== previousVendors[i]);
+  if (!changed) return;
+
   const choice = await vscode.window.showInformationMessage(
-    `模型坞已更新到 ${current}。模型提供方声明有变更，需要重启扩展宿主才能生效（仅重启扩展宿主，不影响当前窗口）。`,
+    `模型坞已更新${pkg.version ? `到 ${pkg.version}` : ''}。模型提供方声明有变更，需要重启扩展宿主才能生效（仅重启扩展宿主，不影响当前窗口）。`,
     { modal: false },
     '重启扩展宿主',
     '稍后',
