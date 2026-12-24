@@ -2,7 +2,7 @@
   "name": "safe-model-dock-vscode",
   "displayName": "模型坞",
   "description": "把 WorkBuddy / WorkBuddy AI / 千问办公 / Trae CN 的模型接入 Copilot Chat 模型选择器（扩展内直连）。",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "Jason001",
   "author": "Jason",
   "license": "MIT",

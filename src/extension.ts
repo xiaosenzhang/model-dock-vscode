@@ -95,6 +95,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const log = (line: string): void => out.appendLine(`[${new Date().toLocaleTimeString()}] ${line}`);
 
+  // Vendor declarations (languageModelChatProviders) live in package.json and are
+  // only re-read when the extension host restarts. If the user updated the
+  // extension without restarting, the new vendors may not be registered yet, so
+  // offer a one-click restart of the extension host instead of failing silently.
+  void maybePromptRestart(context);
+
   // The extension's own data dir: credentials, saved catalogs and the app
   // version cache all live here. Nothing reads or writes DSH's
   // `.dsh-model-dock` directory, and DSH does not need to be running.
@@ -646,4 +652,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 export function deactivate(): void {
   // Everything owned by the extension is registered in context.subscriptions.
+}
+
+/**
+ * Show a restart prompt when the extension version changes. New vendor ids in
+ * package.json (e.g. the 0.7.0 split into per-platform vendors) are only picked
+ * up after the extension host restarts; without this users think the update
+ * didn't work. We detect the change by comparing the stored version with the
+ * current one and offer to restart the extension host immediately.
+ */
+async function maybePromptRestart(context: vscode.ExtensionContext): Promise<void> {
+  const versionKey = 'safeModelDock.lastSeenVersion';
+  const current = context.extension?.packageJSON?.version as string | undefined;
+  if (!current) return;
+  const previous = context.globalState.get<string>(versionKey);
+  if (previous === current) return;
+  await context.globalState.update(versionKey, current);
+  // Only prompt when this is an actual upgrade from an older version, not the
+  // very first activation after install.
+  if (previous === undefined) return;
+  const choice = await vscode.window.showInformationMessage(
+    `模型坞已更新到 ${current}。模型提供方声明有变更，需要重启扩展宿主才能生效（仅重启扩展宿主，不影响当前窗口）。`,
+    { modal: false },
+    '重启扩展宿主',
+    '稍后',
+  );
+  if (choice === '重启扩展宿主') {
+    void vscode.commands.executeCommand('workbench.action.restartExtensionHost');
+  }
 }
