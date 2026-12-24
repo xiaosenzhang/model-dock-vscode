@@ -25,6 +25,11 @@
   "categories": ["AI", "Chat"],
   "keywords": ["copilot", "chat", "model", "dock", "workbuddy", "qwenwork", "trae", "trae-cn", "千问办公"],
   "main": "./out/extension.js",
+  "capabilities": {
+    "agentsWindow": {
+      "supported": true
+    }
+  },
   "activationEvents": [
     "onStartupFinished",
     "onLanguageModelChatProvider:safe-model-dock-wb",

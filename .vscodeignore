@@ -10,6 +10,7 @@ tsconfig.json
 media/**
 !media/icon.png
 !media/icons/**
+!media/readme/**
 .gitignore
 *.tgz
 *.vsix

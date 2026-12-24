@@ -3,6 +3,7 @@
 ## 0.6.0
 
 - **模型选择器按平台拆分**：移除汇总入口，改为 4 个独立平台入口（WorkBuddy / WorkBuddy AI / 千问办公 / Trae CN），各带官方品牌图标，模型名保持干净。
+- 声明 `capabilities.agentsWindow.supported: true`，默认支持在 Agents 窗口运行，无需手动配置 `extensions.supportAgentsWindow`。
 - **模型显示规则简化**：默认显示全部模型；「选择显示的模型…」改为维护隐藏黑名单（`safeModelDock.hiddenModels`），上游新上架模型会自动显示；新增统一的 `safeModelDock.freeOnly` 开关（只显示免费模型），替代旧的 `showPaidModels` / `enabledModels` 双配置，并自动迁移旧设置。
 - **新增 Trae CN 渠道**：参考薪灵「安全模型坞」的 `traecn-direct` 车道，将 Trae CN（trae.cn 国内版）接入 VS Code 模型选择器。
   - 浏览器授权登录（本机回环回调），令牌只保存在扩展自己的 `<globalStorage>/traecn/` 数据目录；支持设备绑定续期。

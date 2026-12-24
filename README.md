@@ -17,7 +17,9 @@
 
 ### 选模型
 
-打开 Copilot Chat 的模型选择器，点顶部的平台图标切换入口：**WorkBuddy**（国内版，紫猫头）、**WorkBuddy AI**（国际版，青绿猫头）、**千问办公**（绿标）、**Trae CN**（绿方块）。每个入口只列出该平台的模型。
+打开 Copilot Chat 的模型选择器，点顶部的平台图标切换入口：**WorkBuddy**（国内版）、**WorkBuddy AI**（国际版）、**千问办公**、**Trae CN**。每个入口只列出该平台的模型。
+
+![模型选择器](media/readme/model-picker.png)
 
 ### 显示哪些模型
 
