@@ -32,6 +32,16 @@ export const inject = ['llm']
 export const TRAECN_PROVIDER_ID = 'safe_trae-cn'
 export const TRAECN_MODEL_IDENTITY = 'safe_trae-cn'
 
+/**
+ * Authorization entry points for the two Trae CN account kinds. The consumer
+ * page (`www.trae.cn/authorization`) is the personal lane; the enterprise
+ * console accepts the same IDE callback params and returns the tenant host.
+ */
+export const TRAE_CN_AUTHORIZE_HOSTS = Object.freeze({
+  personal: SITES['trae-cn'].web,
+  enterprise: SITES['trae-cn'].console,
+})
+
 const SITE_ID = 'trae-cn'
 const SITE = SITES[SITE_ID]
 const AUTH_FILENAME = '.trae-cn-auth.json'
@@ -931,7 +941,14 @@ export function createTraeCnLane(options = {}) {
     }
   }
 
-  const beginLogin = async () => {
+  /**
+   * Start a browser authorization attempt.
+   *
+   * `loginOptions.authorizeHost` selects the authorization entry for this
+   * attempt only (personal `www.trae.cn` vs the enterprise console); the
+   * `TRAE_AUTHORIZE_HOST` env var still wins so local debugging stays possible.
+   */
+  const beginLogin = async (loginOptions = {}) => {
     if (loginAttempt !== undefined) closeLoginAttempt(loginAttempt, true)
     const device = newDevice()
     // Trae CN's authorization page validates the callback against
@@ -998,7 +1015,7 @@ export function createTraeCnLane(options = {}) {
     // greys out enterprise tenant accounts in TRAE. Route browser sign-in through
     // the enterprise console; it accepts the same IDE callback params and returns
     // the enterprise host in the callback (`host`).
-    const authBase = (options.authorizeHost || process.env.TRAE_AUTHORIZE_HOST || SITE.console).replace(/\/+$/, '')
+    const authBase = (process.env.TRAE_AUTHORIZE_HOST || loginOptions.authorizeHost || options.authorizeHost || SITE.console).replace(/\/+$/, '')
     attempt.authUrl = authBase + '/authorization?' + params.toString()
     attempt.timer = setTimeout(() => {
       if (attempt.result.status === 'pending') {
