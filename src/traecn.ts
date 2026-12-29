@@ -6,7 +6,10 @@
  * credential/catalog storage under the extension's global storage directory.
  * No DSH host or desktop Trae client is required.
  */
-import { createTraeCnLane as createTraeCnLaneJs } from './vendor/traecn/lane.js';
+import {
+  createTraeCnLane as createTraeCnLaneJs,
+  TRAE_CN_AUTHORIZE_HOSTS,
+} from './vendor/traecn/lane.js';
 import type { DockModel, ModelConfigurationSchema, VsModel } from './gateway.js';
 
 export type TraeCnLaneId = 'safe_trae-cn';
@@ -44,13 +47,24 @@ export type TraeCnLoginPoll = {
   error?: string;
 };
 
+/** Trae CN account kind selected at sign-in time. */
+export type TraeCnAccountKind = 'personal' | 'enterprise';
+
+/**
+ * Authorization entry point for a Trae CN account kind. Personal accounts sign
+ * in through the consumer page; enterprise accounts through the console.
+ */
+export function traeCnAuthorizeHost(kind: TraeCnAccountKind): string {
+  return TRAE_CN_AUTHORIZE_HOSTS[kind];
+}
+
 export type TraeCnLane = {
   id: TraeCnLaneId;
   displayName: string;
   isSignedIn: () => boolean;
   catalog: () => TraeCnCatalogModel[];
   status: () => TraeCnStatus;
-  beginLogin: () => Promise<{ authUrl: string; state: string }>;
+  beginLogin: (kind: TraeCnAccountKind) => Promise<{ authUrl: string; state: string }>;
   pollLogin: (state: string) => TraeCnLoginPoll;
   cancelLogin: (state?: string) => void;
   logout: () => void;
@@ -71,7 +85,7 @@ export function createTraeCnLane(dataDir: string, log: (line: string) => void = 
     isSignedIn: () => raw.readCredential() !== undefined,
     catalog: () => raw.catalog.current() as TraeCnCatalogModel[],
     status: () => raw.status() as TraeCnStatus,
-    beginLogin: async () => raw.beginLogin() as Promise<{ authUrl: string; state: string }>,
+    beginLogin: async (kind: TraeCnAccountKind) => raw.beginLogin({ authorizeHost: traeCnAuthorizeHost(kind) }) as Promise<{ authUrl: string; state: string }>,
     pollLogin: (state: string) => raw.pollLogin(state) as TraeCnLoginPoll,
     cancelLogin: (state?: string) => { raw.cancelLogin(state); },
     logout: () => { raw.logout(); },

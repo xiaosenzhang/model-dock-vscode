@@ -20,6 +20,7 @@ import {
 import {
   createTraeCnLane,
   toRegisteredTraeCnModel,
+  type TraeCnAccountKind,
 } from './traecn.js';
 
 const VENDOR = 'safe-model-dock';
@@ -432,7 +433,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       action: () => loginLane(l),
     }));
     choices.push({ label: qwenLane.displayName, description: '千问办公（设备授权登录）', action: () => loginQwenwork() });
-    choices.push({ label: traeLane.displayName, description: 'Trae CN（浏览器授权登录）', action: () => loginTraeCn() });
+    choices.push({ label: `${traeLane.displayName}（个人账户）`, description: 'Trae CN 个人版（浏览器授权登录）', action: () => loginTraeCn('personal') });
+    choices.push({ label: `${traeLane.displayName}（企业账户）`, description: 'Trae CN 企业版（控制台授权登录）', action: () => loginTraeCn('enterprise') });
     const pick = await vscode.window.showQuickPick(choices, { title: '模型坞：登录' });
     if (!pick) return;
     await pick.action?.();
@@ -472,11 +474,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 
   /** Browser authorization login for Trae CN (loopback callback). */
-  async function loginTraeCn(): Promise<void> {
+  async function loginTraeCn(kind: TraeCnAccountKind): Promise<void> {
+    const kindLabel = kind === 'personal' ? '个人账户' : '企业账户';
     try {
-      const attempt = await traeLane.beginLogin();
+      const current = traeLane.status().auth;
+      if (current?.state === 'signed-in') {
+        const signedKind = current.enterprise === true ? 'enterprise' : 'personal';
+        if (signedKind !== kind) {
+          const confirm = await vscode.window.showWarningMessage(
+            `模型坞：当前 Trae CN 已登录${signedKind === 'personal' ? '个人' : '企业'}账户，改用${kindLabel}登录会替换本地凭据（不影响 Trae 官方客户端的登录状态）。是否继续？`,
+            { modal: true },
+            '继续登录',
+          );
+          if (confirm !== '继续登录') return;
+        }
+      }
+      const attempt = await traeLane.beginLogin(kind);
       void vscode.window.showInformationMessage(
-        '模型坞：请在浏览器完成 Trae CN 登录，完成后回到 VS Code。',
+        `模型坞：请在浏览器完成 Trae CN ${kindLabel}登录，完成后回到 VS Code。`,
         { modal: false },
         '打开浏览器',
         '我已登录',
@@ -493,7 +508,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const st = traeLane.status();
           const ok = st.catalogError === undefined;
           void vscode.window.showInformationMessage(
-            `模型坞：${traeLane.displayName} 已登录${st.auth?.nickname ? `（${st.auth.nickname}）` : ''}，已加载 ${traeLane.catalog().length} 个模型${ok ? '' : '（目录刷新失败）'}。`,
+            `模型坞：${traeLane.displayName}（${kindLabel}）已登录${st.auth?.nickname ? `（${st.auth.nickname}）` : ''}，已加载 ${traeLane.catalog().length} 个模型${ok ? '' : '（目录刷新失败）'}。`,
           );
           break;
         }
@@ -530,7 +545,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       out.appendLine(`  ${qwenLane.displayName}: ${qwenLane.isSignedIn() ? '已登录' : '未登录'}，目录 ${qwenLane.catalog().length} 个，来源 ${qwenLane.catalogState.source}`);
       const traeStatus = traeLane.status();
-      out.appendLine(`  ${traeLane.displayName}: ${traeLane.isSignedIn() ? `已登录${traeStatus.auth?.nickname ? `（${traeStatus.auth.nickname}）` : ''}` : '未登录'}，目录 ${traeLane.isSignedIn() ? traeLane.catalog().length : 0} 个，来源 ${traeStatus.catalogSource ?? 'none'}${traeStatus.catalogError ? `，错误：${traeStatus.catalogError}` : ''}`);
+      out.appendLine(`  ${traeLane.displayName}: ${traeLane.isSignedIn() ? `已登录${traeStatus.auth?.nickname ? `（${traeStatus.auth.nickname}）` : ''}${traeStatus.auth?.enterprise === true ? '，企业账户' : '，个人账户'}` : '未登录'}，目录 ${traeLane.isSignedIn() ? traeLane.catalog().length : 0} 个，来源 ${traeStatus.catalogSource ?? 'none'}${traeStatus.catalogError ? `，错误：${traeStatus.catalogError}` : ''}`);
       void vscode.window.showInformationMessage(`模型坞连接正常：${allModels().length} 个模型可用。`);
     }),
         vscode.commands.registerCommand('safeModelDock.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:Jason001.safe-model-dock-vscode')),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createTraeCnLane, toRegisteredTraeCnModel, buildTraeCnEffortSchema } from '../out/traecn.js';
+import { createTraeCnLane, toRegisteredTraeCnModel, buildTraeCnEffortSchema, traeCnAuthorizeHost } from '../out/traecn.js';
 
 const laneShape = { id: 'safe_trae-cn', displayName: 'Trae CN' };
 
@@ -158,6 +158,27 @@ test('Trae CN：目录解析、回环 shim、推理档位映射与工具转发',
   } finally {
     await lane.close();
     globalThis.fetch = originalFetch;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Trae CN：个人账户与企业账户走不同授权入口（方案A）', async () => {
+  assert.equal(traeCnAuthorizeHost('personal'), 'https://www.trae.cn');
+  assert.equal(traeCnAuthorizeHost('enterprise'), 'https://console.enterprise.trae.cn');
+  const dir = mkdtempSync(path.join(tmpdir(), 'trae-cn-login-'));
+  const lane = createTraeCnLane(dir);
+  try {
+    assert.equal(await lane.shim.ready, true);
+    const personal = await lane.beginLogin('personal');
+    assert.match(personal.authUrl, /^https:\/\/www\.trae\.cn\/authorization\?/);
+    assert.ok(personal.authUrl.includes('auth_callback_url=http%3A%2F%2F127.0.0.1%3A'));
+    // Enterprise login replaces the pending personal attempt; its own listener
+    // must point at the enterprise console, not the consumer page.
+    const enterprise = await lane.beginLogin('enterprise');
+    assert.match(enterprise.authUrl, /^https:\/\/console\.enterprise\.trae\.cn\/authorization\?/);
+    lane.cancelLogin(enterprise.state);
+  } finally {
+    await lane.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
